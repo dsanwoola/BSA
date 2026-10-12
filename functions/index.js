@@ -1,11 +1,11 @@
 "use strict";
 
-const admin = require("firebase-admin");
+const { initializeApp } = require("firebase-admin/app");
 const { onRequest } = require("firebase-functions/v2/https");
-const { FieldValue } = require("firebase-admin/firestore");
+const { FieldValue, getFirestore } = require("firebase-admin/firestore");
 
-admin.initializeApp();
-const db = admin.firestore();
+initializeApp();
+const db = getFirestore();
 
 const ALLOWED_ORIGINS = new Set([
   "https://checkam.ng",
@@ -278,3 +278,7 @@ exports.payVerify = payments.payVerify;
 exports.payStatus = payments.payStatus;
 exports.flwWebhook = payments.flwWebhook;
 exports.flwRouter = payments.flwRouter;
+
+/* ---------------- protected accounts dashboard ---------------- */
+const adminBilling = require("./admin-billing.js");
+exports.adminBilling = adminBilling.adminBilling;

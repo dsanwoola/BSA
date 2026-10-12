@@ -28,10 +28,9 @@
  * ========================================================================= */
 
 const crypto = require("crypto");
-const admin = require("firebase-admin");
 const { onRequest } = require("firebase-functions/v2/https");
 const { defineSecret } = require("firebase-functions/params");
-const { FieldValue } = require("firebase-admin/firestore");
+const { FieldValue, getFirestore } = require("firebase-admin/firestore");
 
 const PRICING = require("./pricing.js");
 
@@ -61,7 +60,7 @@ const ALLOWED_ORIGINS = new Set([
 ]);
 
 function db() {
-  return admin.firestore();
+  return getFirestore();
 }
 
 function setCors(req, res) {
@@ -143,6 +142,12 @@ function parseDate(value) {
   return isNaN(d.getTime()) ? null : d;
 }
 
+function cleanEmail(value) {
+  const email = String(value || "").trim().toLowerCase();
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null;
+  return email;
+}
+
 /* ---------------- 1. quote + open a pending order ---------------- */
 
 const payQuote = onRequest(
@@ -154,6 +159,10 @@ const payQuote = onRequest(
     const fingerprint = cleanFingerprint(body.fingerprint);
     if (!fingerprint) {
       res.status(400).json({ ok: false, error: "invalid_fingerprint" }); return;
+    }
+    const customerEmail = cleanEmail(body.email);
+    if (!customerEmail) {
+      res.status(400).json({ ok: false, error: "invalid_email" }); return;
     }
     const from = parseDate(body.from);
     const to = parseDate(body.to);
@@ -182,6 +191,7 @@ const payQuote = onRequest(
       days: quote.days,
       periodFrom: from ? from.toISOString().slice(0, 10) : null,
       periodTo: to ? to.toISOString().slice(0, 10) : null,
+      customerEmail,
       fingerprint,
       tokenHash: hashToken(token),
       createdAt: FieldValue.serverTimestamp()
@@ -452,4 +462,4 @@ const flwRouter = onRequest(
   }
 );
 
-module.exports = { payQuote, payVerify, payStatus, flwWebhook, flwRouter, fulfil, ALLOWED_ORIGINS };
+module.exports = { payQuote, payVerify, payStatus, flwWebhook, flwRouter, fulfil, cleanEmail, ALLOWED_ORIGINS };

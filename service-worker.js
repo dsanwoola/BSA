@@ -1,11 +1,11 @@
 "use strict";
 
-var CACHE_NAME = "checkam-static-v94";
+var CACHE_NAME = "checkam-static-v95";
 var CORE_ASSETS = [
   "/",
   "/index.html",
   "/manifest.webmanifest",
-  "/css/app.css?v=94",
+  "/css/app.css?v=95",
   "/assets/checkam-logo.png",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
@@ -16,22 +16,22 @@ var CORE_ASSETS = [
   "/vendor/pdf.min.js",
   "/vendor/pdf.worker.min.js",
   "/vendor/docx-9.6.1.js",
-  "/js/rules.js?v=94",
-  "/js/bank-profiles.js?v=94",
-  "/js/patterns.js?v=94",
-  "/js/engine.js?v=94",
-  "/js/parser.js?v=94",
-  "/js/report.js?v=94",
-  "/js/account-detector.js?v=94",
-  "/js/account-detector-integration.js?v=94",
-  "/js/analytics.js?v=94",
-  "/js/analytics-enhanced.js?v=94",
-  "/js/pricing.js?v=94",
-  "/js/paywall.js?v=94",
-  "/js/paid-reports.js?v=94",
-  "/js/complaint-tracker.js?v=94",
-  "/js/word-export.js?v=94",
-  "/js/app.js?v=94"
+  "/js/rules.js?v=95",
+  "/js/bank-profiles.js?v=95",
+  "/js/patterns.js?v=95",
+  "/js/engine.js?v=95",
+  "/js/parser.js?v=95",
+  "/js/report.js?v=95",
+  "/js/account-detector.js?v=95",
+  "/js/account-detector-integration.js?v=95",
+  "/js/analytics.js?v=95",
+  "/js/analytics-enhanced.js?v=95",
+  "/js/pricing.js?v=95",
+  "/js/paywall.js?v=95",
+  "/js/paid-reports.js?v=95",
+  "/js/complaint-tracker.js?v=95",
+  "/js/word-export.js?v=95",
+  "/js/app.js?v=95"
 ];
 
 self.addEventListener("install", function (event) {
@@ -69,9 +69,15 @@ self.addEventListener("fetch", function (event) {
   if (url.origin !== self.location.origin || url.pathname.indexOf("/api/") === 0) return;
 
   if (request.mode === "navigate") {
+    // The accounts dashboard is intentionally network-only. Never place its
+    // auth surface in the public offline app-shell cache.
+    if (url.pathname === "/admin.html") {
+      event.respondWith(fetch(request));
+      return;
+    }
     event.respondWith(
       fetch(request).then(function (response) {
-        if (response && response.ok) {
+        if (response && response.ok && (url.pathname === "/" || url.pathname === "/index.html")) {
           caches.open(CACHE_NAME).then(function (cache) { cache.put("/index.html", response.clone()); });
         }
         return response;

@@ -34,11 +34,11 @@ check("launch: browser-only privacy remains explicit", indexHtml.indexOf("withou
 check("launch: pricing and fake refund preview are removed", indexHtml.indexOf("Launch monetization plan") < 0 && indexHtml.indexOf("₦42,875.00") < 0);
 check("launch: workflow remains behind progressive disclosure", /id="workflow-details"[^>]*aria-hidden="true"/.test(indexHtml) && appJs.indexOf('classList.add("workflow-open")') >= 0);
 check("launch: company attribution is present", indexHtml.indexOf("A product of Neighbours NG Technologies Ltd.") >= 0);
-check("launch: build 94 markers stay aligned", /var APP_BUILD = 94/.test(appJs) && (indexHtml.match(/\?v=94/g) || []).length === 17 && indexHtml.indexOf("?v=93") < 0);
+check("launch: build 95 markers stay aligned", /var APP_BUILD = 95/.test(appJs) && (indexHtml.match(/\?v=95/g) || []).length === 17 && indexHtml.indexOf("?v=94") < 0);
 
 check("launch: live checkout is enabled", indexHtml.indexOf('data-payments-live="true"') !== -1);
 
-check("word: UI downloads DOCX from edited preview", indexHtml.includes("Download Word (.docx)") && indexHtml.includes("js/word-export.js?v=94") && appJs.includes('window.BSA_WORD_EXPORT.toBlob($("#letter-text").value') && appJs.includes("refund_demand_letter.docx") && appJs.includes("cbn_escalation_letter.docx") && !appJs.includes("refund_demand_letter.txt") && appJs.includes("content instanceof Blob ? content"));
+check("word: UI downloads DOCX from edited preview", indexHtml.includes("Download Word (.docx)") && indexHtml.includes("js/word-export.js?v=95") && appJs.includes('window.BSA_WORD_EXPORT.toBlob($("#letter-text").value') && appJs.includes("refund_demand_letter.docx") && appJs.includes("cbn_escalation_letter.docx") && !appJs.includes("refund_demand_letter.txt") && appJs.includes("content instanceof Blob ? content"));
 
 var manifest = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "manifest.webmanifest"), "utf8"));
 var serviceWorker = fs.readFileSync(path.join(__dirname, "..", "service-worker.js"), "utf8");
@@ -46,7 +46,7 @@ check("pwa: document links the manifest, theme colour and Apple icon", indexHtml
 check("pwa: manifest has a stable standalone identity and root scope", manifest.id === "/" && manifest.start_url === "/" && manifest.scope === "/" && manifest.display === "standalone" && manifest.name.indexOf("Checkam") === 0);
 check("pwa: manifest supplies 192 and 512 any-purpose and maskable icons", ["any", "maskable"].every(function (purpose) { return ["192x192", "512x512"].every(function (size) { return manifest.icons.some(function (icon) { return icon.purpose === purpose && icon.sizes === size && icon.type === "image/png"; }); }); }));
 check("pwa: install control and iOS home-screen help are wired", indexHtml.includes('id="btn-install-app"') && indexHtml.includes('id="pwa-install-help"') && appJs.includes('beforeinstallprompt') && appJs.includes('Add to Home Screen') && appJs.includes('appinstalled'));
-check("pwa: service worker precaches private analysis, brand and export dependencies", serviceWorker.includes('checkam-static-v94') && serviceWorker.includes('/assets/checkam-logo.png') && serviceWorker.includes('/vendor/pdf.worker.min.js') && serviceWorker.includes('/vendor/xlsx.full.min.js') && serviceWorker.includes('/vendor/docx-9.6.1.js') && serviceWorker.includes('/js/parser.js?v=94') && serviceWorker.includes('/js/complaint-tracker.js?v=94') && serviceWorker.includes('/js/app.js?v=94'));
+check("pwa: service worker precaches private analysis, brand and export dependencies", serviceWorker.includes('checkam-static-v95') && serviceWorker.includes('/assets/checkam-logo.png') && serviceWorker.includes('/vendor/pdf.worker.min.js') && serviceWorker.includes('/vendor/xlsx.full.min.js') && serviceWorker.includes('/vendor/docx-9.6.1.js') && serviceWorker.includes('/js/parser.js?v=95') && serviceWorker.includes('/js/complaint-tracker.js?v=95') && serviceWorker.includes('/js/app.js?v=95'));
 check("pwa: service worker leaves payment and analytics APIs on the network", serviceWorker.includes('url.pathname.indexOf("/api/") === 0') && serviceWorker.indexOf('url.pathname.indexOf("/api/") === 0') < serviceWorker.indexOf('request.mode === "navigate"'));
 check("pwa: navigation uses the network first with an offline app-shell fallback", serviceWorker.includes('request.mode === "navigate"') && serviceWorker.includes('return caches.match("/index.html")') && serviceWorker.includes('self.clients.claim()'));
 check("pwa: service worker registration bypasses the HTTP cache", appJs.includes('updateViaCache: "none"') && appJs.includes('navigator.serviceWorker.register("/service-worker.js"'));
@@ -1318,7 +1318,7 @@ var reportJs = readSrc("/../js/report.js");
 var betaGuide = readSrc("/../BETA_TESTING.md");
 check("static: minimalist Checkam launch appears in app", indexHtml.indexOf("Check your bank charges") !== -1 && indexHtml.indexOf("Check my statement") !== -1 && indexHtml.indexOf("Try a sample") !== -1 && indexHtml.indexOf("without uploading your file") !== -1 && indexHtml.indexOf("Launch monetization plan") === -1 && indexHtml.indexOf("₦42,875.00") === -1 && appCss.indexOf(".launch-hero") !== -1 && appCss.indexOf(".workflow-details") !== -1);
 check("static: BETA_TESTING documents privacy-safe diagnostics", betaGuide.indexOf("anonymized parser diagnostic") !== -1 && betaGuide.indexOf("must not contain names") !== -1);
-check("static: APP_BUILD and cache bust agree on 94", appJs.indexOf("APP_BUILD = 94") !== -1 && (indexHtml.match(/v=94/g) || []).length >= 8 && indexHtml.indexOf("v=93") === -1);
+check("static: APP_BUILD and cache bust agree on 95", appJs.indexOf("APP_BUILD = 95") !== -1 && (indexHtml.match(/v=95/g) || []).length >= 8 && indexHtml.indexOf("v=94") === -1);
 check("static: mobile uses compact progress and hides duplicate intro guidance", indexHtml.indexOf('id="mobile-step-count"') !== -1 && indexHtml.indexOf('id="mobile-step-fill"') !== -1 && appCss.indexOf(".mobile-step-summary { display: grid;") !== -1 && appCss.indexOf("#step-context .panel > h2") !== -1 && appCss.indexOf("#launch-guide {\n    display: none;") !== -1);
 check("static: mobile layout safeguards are present", appCss.indexOf("mobile-first polish") !== -1 && appCss.indexOf("Swipe sideways to see all columns") !== -1 && appCss.indexOf(".chips { display: grid; grid-template-columns: 1fr;") !== -1 && appCss.indexOf("input, select, textarea { font-size: 16px;") !== -1);
 check("static: old SME premium surfaces stay disabled", indexHtml.indexOf('id="sme-dashboard-root"') === -1 && appJs.indexOf("bsa-premium-sme") === -1 && appJs.indexOf("btn-premium-unlock") === -1);
@@ -1341,7 +1341,7 @@ check("hosting: exclude hidden directory descendants", hostingIgnores.indexOf("*
 check("hosting: exclude backend source and deployment logs", ["functions/**", "firestore.rules", "package.json", "package-lock.json", "*-debug.log"].every(function(pattern) { return hostingIgnores.indexOf(pattern) !== -1; }));
 check("hosting: app shell, service worker and manifest are revalidated instead of cached as immutable", hostingHeaders.some(function (rule) { return rule.source === "/" && /no-cache/.test(rule.headers[0].value) && /no-store/.test(rule.headers[0].value); }) && hostingHeaders.some(function (rule) { return rule.source === "/service-worker.js" && /no-cache/.test(rule.headers[0].value); }) && hostingHeaders.some(function (rule) { return rule.source === "/manifest.webmanifest" && /no-cache/.test(rule.headers[0].value); }) && !hostingHeaders.some(function (rule) { return rule.source === "**/*.@(js|css)"; }));
 var functionsIndex = readSrc("/../functions/index.js");
-check("analytics: client is loaded and cache-busted", indexHtml.indexOf('js/analytics.js?v=94') !== -1 && analyticsJs.indexOf('BSA_ANALYTICS') !== -1 && analyticsJs.indexOf('/api/analytics') !== -1);
+check("analytics: client is loaded and cache-busted", indexHtml.indexOf('js/analytics.js?v=95') !== -1 && analyticsJs.indexOf('BSA_ANALYTICS') !== -1 && analyticsJs.indexOf('/api/analytics') !== -1);
 check("analytics: backend route is configured", firebaseJson.indexOf('"source": "/api/analytics"') !== -1 && firebaseJson.indexOf('"function": "analytics"') !== -1 && firebaseJson.indexOf('"source": "functions"') !== -1);
 check("analytics: backend uses aggregate counters only", functionsIndex.indexOf('analytics_daily') !== -1 && functionsIndex.indexOf('FieldValue.increment') !== -1 && functionsIndex.indexOf('raw statement') === -1 && functionsIndex.indexOf('narration') === -1);
 check("analytics: key journey events are instrumented", appJs.indexOf('"app_load"') !== -1 && appJs.indexOf('"file_selected"') !== -1 && appJs.indexOf('"file_read_success"') !== -1 && appJs.indexOf('"audit_completed"') !== -1 && appJs.indexOf('"recovery_pack_request"') !== -1);
@@ -1600,10 +1600,12 @@ async function paymentFlowTests() {
     module: { exports: {} }, Buffer: Buffer, AbortSignal: AbortSignal, console: { error: function () {} },
     require: function (name) {
       if (name === "crypto") return crypto;
-      if (name === "firebase-admin") return { firestore: function () { return db; } };
       if (name === "firebase-functions/v2/https") return { onRequest: function (opts, handler) { return handler; } };
       if (name === "firebase-functions/params") return { defineSecret: function (name) { return { value: function () { return name === "FLW_WEBHOOK_HASH" ? "test-webhook-hash" : "test-credential"; } }; } };
-      if (name === "firebase-admin/firestore") return { FieldValue: { serverTimestamp: function () { return { toMillis: function () { return Date.now(); } }; } } };
+      if (name === "firebase-admin/firestore") return {
+        FieldValue: { serverTimestamp: function () { return { toMillis: function () { return Date.now(); } }; } },
+        getFirestore: function () { return db; }
+      };
       if (name === "./pricing.js") return require("../functions/pricing.js");
       throw new Error("Unexpected module " + name);
     },
@@ -1626,14 +1628,14 @@ async function paymentFlowTests() {
     return response;
   }
   var fp = "a".repeat(64);
-  var calendarQuote = (await call(api.payQuote, { holderType: "individual", fingerprint: fp, from: "2026-07-01", to: "2026-12-31" })).body;
+  var calendarQuote = (await call(api.payQuote, { holderType: "individual", fingerprint: fp, email: "customer@example.com", from: "2026-07-01", to: "2026-12-31" })).body;
   check("payment flow: server charges one block for July through December", calendarQuote.amount === 3000 && calendarQuote.blocks === 1);
-  calendarQuote = (await call(api.payQuote, { holderType: "business", fingerprint: fp, from: "2026-01-01", to: "2027-01-01" })).body;
+  calendarQuote = (await call(api.payQuote, { holderType: "business", fingerprint: fp, email: "customer@example.com", from: "2026-01-01", to: "2027-01-01" })).body;
   check("payment flow: server charges three blocks after twelve calendar months", calendarQuote.amount === 15000 && calendarQuote.blocks === 3);
-  var quote = (await call(api.payQuote, { holderType: "individual", fingerprint: fp })).body;
+  var quote = (await call(api.payQuote, { holderType: "individual", fingerprint: fp, email: "Customer@Example.com" })).body;
   var receipt = { txRef: quote.txRef, token: quote.token, fingerprint: fp };
   var stored = records.get(quote.txRef);
-  check("payment flow: quote issues receipt and stores only its hash", quote.amount === 3000 && quote.token.length === 64 && !stored.token && stored.tokenHash === crypto.createHash("sha256").update(quote.token).digest("hex"));
+  check("payment flow: quote stores normalised receipt email and only a token hash", quote.amount === 3000 && quote.token.length === 64 && stored.customerEmail === "customer@example.com" && !stored.token && stored.tokenHash === crypto.createHash("sha256").update(quote.token).digest("hex"));
   check("payment flow: pending receipt cannot unlock", (await call(api.payStatus, receipt)).body.paid === false);
   check("payment flow: invalid fingerprint refused", (await call(api.payQuote, { fingerprint: "bad" })).code === 400);
   check("payment flow: foreign origin refused", (await call(api.payQuote, { fingerprint: fp }, { origin: "https://unrelated.example" })).code === 403);
@@ -1652,7 +1654,7 @@ async function paymentFlowTests() {
   stored.paidAt = { toMillis: function () { return Date.now() - 401 * 86400000; } };
   records.set(quote.txRef, stored);
   check("payment flow: verification cannot bypass receipt expiry", (await call(api.payVerify, Object.assign({}, receipt, { transactionId: 123 }))).body.error === "receipt_expired" && (await call(api.payStatus, receipt)).body.error === "receipt_expired");
-  var second = (await call(api.payQuote, { fingerprint: fp })).body;
+  var second = (await call(api.payQuote, { fingerprint: fp, email: "customer@example.com" })).body;
   verifyFailure = true;
   var event = { event: "charge.completed", data: { status: "successful", tx_ref: second.txRef, id: 124 } };
   check("payment flow: bad webhook hash is rejected", (await call(api.flwWebhook, event, { "verif-hash": "wrong" })).code === 401);
@@ -1743,6 +1745,8 @@ paymentFlowTests().then(function () {
   return require("./restore_access_tests.js")(check);
 }).then(function () {
   return require("./word_export_tests.js")(check);
+}).then(function () {
+  return require("./admin_billing_tests.js")(check);
 }).catch(function (error) {
   check("payment flow tests completed", false, error.stack);
 }).then(function () {

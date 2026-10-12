@@ -565,3 +565,26 @@ firebase deploy --only firestore:rules
 - Added the wordmark to the offline app-shell cache.
 - Verified at 390 px and 1280 px viewport widths; 545 tests pass.
 
+## Build 95 — accounts billing overview
+
+- Added `/admin.html`, a protected accounts dashboard with revenue and payment
+  totals, recent activity, status/date/search filters, pagination, refresh, and
+  CSV export.
+- Added `/api/admin/billing`. It verifies a non-revoked Firebase ID token and
+  allows only `superAdmin`, `billingViewer`, `super_admin`, or `accounts`
+  claims. Returned payment fields are allowlisted; unlock token hashes and
+  statement fingerprints never leave the backend.
+- Payment quotes now require and retain a normalized receipt email so accounts
+  can reconcile new transactions. Older transactions remain visible with the
+  email shown as unavailable.
+- Added the `orders(status, createdAt desc)` Firestore composite index. Browser
+  access to Firestore remains fully denied; the dashboard reads only through
+  the Admin SDK endpoint.
+- The admin view is responsive: the desktop table becomes labelled transaction
+  cards on narrow screens. Authentication uses in-memory persistence so an
+  accounts session is not left signed in on a shared device.
+- Upgraded `firebase-admin` to 14.5.0 and `firebase-functions` to 7.4.0; the
+  production dependency audit reports zero known vulnerabilities.
+- Updated the PWA cache to build 95 while keeping the admin page network-only.
+- Verified with the complete automated suite: 557 tests pass.
+
