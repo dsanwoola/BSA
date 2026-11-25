@@ -278,6 +278,7 @@ exports.payVerify = payments.payVerify;
 exports.payStatus = payments.payStatus;
 exports.flwWebhook = payments.flwWebhook;
 exports.flwRouter = payments.flwRouter;
+exports.paymentConfirmation = require("./payment-confirmation.js");
 
 /* ---------------- protected accounts dashboard ---------------- */
 const adminBilling = require("./admin-billing.js");

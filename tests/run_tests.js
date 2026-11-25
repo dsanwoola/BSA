@@ -1747,6 +1747,8 @@ paymentFlowTests().then(function () {
   return require("./word_export_tests.js")(check);
 }).then(function () {
   return require("./admin_billing_tests.js")(check);
+}).then(function () {
+  return require("./payment_confirmation_tests.js")(check);
 }).catch(function (error) {
   check("payment flow tests completed", false, error.stack);
 }).then(function () {

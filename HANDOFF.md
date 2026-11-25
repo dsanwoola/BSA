@@ -588,3 +588,26 @@ firebase deploy --only firestore:rules
 - Updated the PWA cache to build 95 while keeping the admin page network-only.
 - Verified with the complete automated suite: 557 tests pass.
 
+## AgentMail payment confirmations
+
+The `paymentConfirmation` function watches the default Firestore database in
+`europe-west2`. It sends a CheckAm confirmation when an order goes from
+pending to paid. AgentMail receives the email address, payment amount and
+CheckAm reference. Report contents and access tokens stay out of the email.
+The order records AgentMail acceptance and its message ID for support.
+Temporary failures retry for up to 23 hours using a stable send key.
+
+Create a sending inbox in the AgentMail console. Create an inbox-scoped API
+key with `message_send` permission and enter it directly at the Firebase CLI
+prompt. Enter the sender inbox ID (its email address) at the second prompt.
+
+```powershell
+firebase functions:secrets:set AGENTMAIL_API_KEY --project bank-statement-auditor
+firebase functions:secrets:set AGENTMAIL_INBOX_ID --project bank-statement-auditor
+firebase deploy --only functions:paymentConfirmation --project bank-statement-auditor
+```
+
+Use a controlled new payment to verify one AgentMail confirmation and check
+the order's `paymentConfirmationMessageId`. Flutterwave customer receipts
+are managed separately in the Flutterwave dashboard.
+
