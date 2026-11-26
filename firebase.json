@@ -31,6 +31,10 @@
     ],
     "rewrites": [
       {
+        "source": "/api/trial",
+        "function": { "functionId": "trialAccess", "region": "europe-west1" }
+      },
+      {
         "source": "/api/admin/billing",
         "function": "adminBilling"
       },

@@ -1502,3 +1502,10 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   .statement-scan-beam { animation: none !important; opacity: .72; transform: translate3d(0, 145%, 0); }
   .scanner-status-dot { animation: none !important; box-shadow: 0 0 0 4px rgba(46, 229, 157, .14); }
 }
+.trial-code-form input {
+  display: block;
+  width: 100%;
+  max-width: 28rem;
+  min-height: 44px;
+  margin: 6px 0 10px;
+}

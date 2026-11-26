@@ -8,7 +8,7 @@
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="theme-color" content="#f4f8f5">
 <link rel="icon" type="image/png" href="/icons/icon-192.png">
-<link rel="stylesheet" href="/css/admin.css?v=95">
+<link rel="stylesheet" href="/css/admin.css?v=96">
 </head>
 <body>
 <a class="skip-link" href="#admin-main">Skip to dashboard</a>
@@ -72,6 +72,14 @@
       <article class="summary-card"><span>Six-month blocks sold</span><strong id="metric-blocks">—</strong><small>Across paid statements</small></article>
     </div>
 
+    <details class="ledger" id="trial-tools" hidden>
+      <summary>Trial codes</summary>
+      <p>Each code starts one free month when redeemed.</p>
+      <button class="button button-primary" id="btn-trial-generate" type="button">Generate code</button>
+      <button class="button button-quiet" id="btn-trial-copy" type="button" hidden>Copy code</button>
+      <p><code id="generated-trial-code"></code></p>
+      <p id="trial-admin-status" role="status"></p>
+    </details>
     <section class="ledger" aria-labelledby="ledger-title">
       <div class="ledger-heading">
         <div>
@@ -136,6 +144,6 @@
   </section>
 </main>
 
-<script type="module" src="/js/admin.js?v=95"></script>
+<script type="module" src="/js/admin.js?v=96"></script>
 </body>
 </html>

@@ -6,7 +6,7 @@
 (function () {
   "use strict";
 
-  var APP_BUILD = 95; // shown in the header so stale cached code is obvious
+  var APP_BUILD = 96; // shown in the header so stale cached code is obvious
   window.BSA_BUILD = APP_BUILD;
   var ANALYTICS = window.BSA_ANALYTICS || { track: function () {}, flush: function () {}, fileType: function () { return "unknown"; } };
 
@@ -1258,7 +1258,9 @@
   function applyGate() {
     var audit = state.audit;
     if (!audit) return;
-    var locked = !(PAYWALL && PAYWALL.isUnlocked(state.fingerprint));
+    var paid = PAYWALL && PAYWALL.isUnlocked(state.fingerprint);
+    var trial = PAYWALL && PAYWALL.trialActive();
+    var locked = !paid && !trial;
     $("#paid-analysis").hidden = locked;
     if (locked) $("#paid-analysis").open = false;
     var txns = state.auditTxns || [];
@@ -1281,13 +1283,15 @@
         PAYWALL.mount($("#monetization-panel"), audit, state.ctx, state.fingerprint, function () {
           applyGate();
           $("#monetization-panel").scrollIntoView({ behavior: "smooth", block: "start" });
-        });
+        }, updateTrialGate);
       }
       return;
     }
 
-    var savedLocally = saveCurrentPaidReport();
-    $("#monetization-panel").innerHTML = '<div class="unlock-receipt no-print">' + (state.restoredReport ? "Saved paid report reopened" : "Full report unlocked") + '</div>' +
+    var savedLocally = paid && saveCurrentPaidReport();
+    $("#monetization-panel").innerHTML = !paid
+      ? '<div class="unlock-receipt no-print">Trial active until ' + PAYWALL.trialEndLabel() + ' (WAT)</div>'
+      : '<div class="unlock-receipt no-print">' + (state.restoredReport ? "Saved paid report reopened" : "Full report unlocked") + '</div>' +
       '<p class="saved-report-note no-print">' + (state.restoredReport
         ? "This copy is stored only in this browser."
         : savedLocally ? "Paid findings saved in this browser for your next visit." : "This browser could not save a return copy. Download or print the report before leaving.") + '</p>';
@@ -1309,11 +1313,22 @@
    * already hold still covers it. Failure here leaves the report locked. */
   function resolveUnlock() {
     if (!PAYWALL) return;
-    PAYWALL.fingerprint(state.audit).then(function (fp) {
+    var audit = state.audit;
+    PAYWALL.fingerprint(audit).then(function (fp) {
+      if (state.audit !== audit) return;
       state.fingerprint = fp;
       if (PAYWALL.isUnlocked(fp)) { applyGate(); return; }
-      return PAYWALL.restore(fp).then(function (ok) { if (ok) applyGate(); else applyGate(); });
+      return PAYWALL.restore(fp).then(function () { if (state.audit === audit) applyGate(); });
     }).catch(function () { /* stay locked */ });
+  }
+
+  function updateTrialGate() {
+    if (!state.audit) return;
+    if (!PAYWALL.trialActive() && !PAYWALL.isUnlocked(state.fingerprint) && $("#letter-modal").classList.contains("open")) {
+      closeLetterModal();
+      $("#letter-text").value = "";
+    }
+    applyGate();
   }
 
   function renderFindingsPane() {
@@ -1549,6 +1564,11 @@
     ANALYTICS.track("app_load", { build: APP_BUILD, theme: getTheme() });
     console.log("Bank Charge Auditor — build " + APP_BUILD);
     wireNavigation(); wireTheme(); wirePwa(); wireContext(); wireUpload(); wireMapping(); wireResults();
+    if (PAYWALL) {
+      PAYWALL.bindTrialForm($("#home-trial-form"), updateTrialGate);
+      PAYWALL.refreshTrial(updateTrialGate);
+      window.addEventListener("online", function () { PAYWALL.refreshTrial(updateTrialGate); });
+    }
     refreshSavedReportsButton();
     refreshComplaintReminder();
     gotoStep("step-context");

@@ -279,6 +279,7 @@ exports.payStatus = payments.payStatus;
 exports.flwWebhook = payments.flwWebhook;
 exports.flwRouter = payments.flwRouter;
 exports.paymentConfirmation = require("./payment-confirmation.js");
+exports.trialAccess = require("./trials.js").trialAccess;
 
 /* ---------------- protected accounts dashboard ---------------- */
 const adminBilling = require("./admin-billing.js");

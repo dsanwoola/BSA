@@ -45,6 +45,11 @@ function friendlyAuthError(error) {
 
 function showSignedOut() {
   state.user = null;
+  $("#trial-tools").hidden = true;
+  $("#trial-tools").open = false;
+  $("#generated-trial-code").textContent = "";
+  $("#trial-admin-status").textContent = "";
+  $("#btn-trial-copy").hidden = true;
   $("#sign-in-view").hidden = false;
   $("#dashboard").hidden = true;
   $("#viewer").hidden = true;
@@ -59,6 +64,11 @@ function showSignedIn(user) {
   $("#viewer-email").textContent = user.email || "Authorised account";
   resetPagination();
   loadDashboard(null);
+  user.getIdTokenResult().then(({ claims }) => {
+    if (state.user === user) {
+      $("#trial-tools").hidden = claims.superAdmin !== true && claims.role !== "super_admin";
+    }
+  }).catch(() => {});
 }
 
 async function apiRequest(params) {
@@ -285,6 +295,42 @@ $("#btn-reset-password").addEventListener("click", async () => {
 });
 
 $("#btn-sign-out").addEventListener("click", () => signOut(auth));
+$("#btn-trial-generate").addEventListener("click", async () => {
+  const user = state.user;
+  if (!user) return;
+  const button = $("#btn-trial-generate");
+  const status = $("#trial-admin-status");
+  button.disabled = true;
+  status.textContent = "Generating code…";
+  $("#generated-trial-code").textContent = "";
+  $("#btn-trial-copy").hidden = true;
+  try {
+    const token = await user.getIdToken();
+    const response = await fetch("/api/trial", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "issue" })
+    });
+    const result = await response.json();
+    if (!response.ok || !result.code) throw new Error("Trial code unavailable");
+    if (state.user !== user) return;
+    $("#generated-trial-code").textContent = result.code;
+    $("#btn-trial-copy").hidden = false;
+    status.textContent = "Copy this code before leaving.";
+  } catch {
+    if (state.user === user) status.textContent = "Could not generate a code. Try again.";
+  } finally {
+    button.disabled = false;
+  }
+});
+$("#btn-trial-copy").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText($("#generated-trial-code").textContent);
+    $("#trial-admin-status").textContent = "Code copied.";
+  } catch {
+    $("#trial-admin-status").textContent = "Select and copy the displayed code.";
+  }
+});
 $("#btn-refresh").addEventListener("click", () => loadDashboard(state.cursors[state.page - 1]));
 $("#btn-export").addEventListener("click", exportCsv);
 $("#billing-filters").addEventListener("submit", (event) => { event.preventDefault(); resetPagination(); loadDashboard(null); });

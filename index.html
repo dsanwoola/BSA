@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="Checkam">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=95">
+<link rel="stylesheet" href="css/app.css?v=96">
 <link rel="icon" type="image/png" href="/icons/icon-192.png">
 <script>
   (function () {
@@ -72,6 +72,16 @@
             <button class="btn btn-ghost" id="btn-saved-reports" type="button" hidden>View paid reports</button>
             <p class="pwa-install-help" id="pwa-install-help" role="status" hidden></p>
           </div>
+          <details class="info-disclosure">
+            <summary>Use a trial code</summary>
+            <form class="disclosure-body trial-code-form" id="home-trial-form">
+              <label for="home-trial-code">Trial code</label>
+              <input id="home-trial-code" maxlength="40" autocomplete="off" spellcheck="false" required>
+              <button class="btn btn-ghost" type="submit">Redeem code</button>
+              <p>Use this browser for the trial.</p>
+              <p data-trial-status role="status"></p>
+            </form>
+          </details>
           <section class="saved-reports-panel" id="saved-reports-panel" aria-labelledby="saved-reports-title" hidden>
             <div class="saved-reports-head">
               <h3 id="saved-reports-title">Paid reports</h3>
@@ -397,21 +407,21 @@
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="vendor/pdf.min.js"></script>
 <script src="vendor/pdf.worker.min.js"></script>
-<script src="js/rules.js?v=95"></script>
-<script src="js/bank-profiles.js?v=95"></script>
-<script src="js/patterns.js?v=95"></script>
-<script src="js/engine.js?v=95"></script>
-<script src="js/parser.js?v=95"></script>
-<script src="js/report.js?v=95"></script>
-<script src="js/account-detector.js?v=95"></script>
-<script src="js/account-detector-integration.js?v=95"></script>
-<script src="js/analytics.js?v=95"></script>
-<script src="js/analytics-enhanced.js?v=95"></script>
-<script src="js/pricing.js?v=95"></script>
-<script src="js/paywall.js?v=95"></script>
-<script src="js/paid-reports.js?v=95"></script>
-<script src="js/complaint-tracker.js?v=95"></script>
-<script src="js/word-export.js?v=95"></script>
-<script src="js/app.js?v=95"></script>
+<script src="js/rules.js?v=96"></script>
+<script src="js/bank-profiles.js?v=96"></script>
+<script src="js/patterns.js?v=96"></script>
+<script src="js/engine.js?v=96"></script>
+<script src="js/parser.js?v=96"></script>
+<script src="js/report.js?v=96"></script>
+<script src="js/account-detector.js?v=96"></script>
+<script src="js/account-detector-integration.js?v=96"></script>
+<script src="js/analytics.js?v=96"></script>
+<script src="js/analytics-enhanced.js?v=96"></script>
+<script src="js/pricing.js?v=96"></script>
+<script src="js/paywall.js?v=96"></script>
+<script src="js/paid-reports.js?v=96"></script>
+<script src="js/complaint-tracker.js?v=96"></script>
+<script src="js/word-export.js?v=96"></script>
+<script src="js/app.js?v=96"></script>
 </body>
 </html>

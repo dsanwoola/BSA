@@ -189,6 +189,110 @@
 
   function isUnlocked(fp) { return !!unlocked[fp]; }
 
+  var trialExpiresAt = 0;
+  var trialDeadline = 0;
+  var trialMonotonicDeadline = 0;
+  var trialTimer;
+  var trialRequest = Promise.resolve();
+
+  function trialActive() {
+    return trialExpiresAt > 0 && Date.now() < trialDeadline && performance.now() < trialMonotonicDeadline;
+  }
+
+  function scheduleTrialEnd(onChange) {
+    trialTimer = setTimeout(function () {
+      if (trialActive()) scheduleTrialEnd(onChange);
+      else showTrial(0, 0, 0, onChange);
+    }, Math.min(trialDeadline - Date.now(), trialMonotonicDeadline - performance.now(), 2147483647));
+  }
+
+  function trialEndLabel() {
+    return new Intl.DateTimeFormat("en-NG", {
+      dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Lagos"
+    }).format(trialExpiresAt);
+  }
+
+  function trialMessage(message) {
+    document.querySelectorAll("[data-trial-status]").forEach(function (node) {
+      node.textContent = message;
+    });
+  }
+
+  function showTrial(expiresAt, serverTime, startedAt, onChange) {
+    clearTimeout(trialTimer);
+    trialExpiresAt = expiresAt;
+    trialDeadline = expiresAt ? startedAt + expiresAt - serverTime : 0;
+    trialMonotonicDeadline = performance.now() + (trialDeadline - Date.now());
+    if (trialActive()) {
+      trialMessage("Trial active until " + trialEndLabel() + " (WAT).");
+      scheduleTrialEnd(onChange);
+    }
+    onChange();
+    if (!trialActive()) trialMessage("Trial ended. You can pay to unlock a report.");
+  }
+
+  function checkTrial(action, code, onChange) {
+    var run = trialRequest.then(async function () {
+      var token;
+      try {
+        token = localStorage.getItem("checkam.trial.browser");
+        if (action === "status") code = localStorage.getItem("checkam.trial.code");
+        if (action === "redeem" && !token) {
+          token = Array.from(global.crypto.getRandomValues(new Uint8Array(32)), function (byte) {
+            return byte.toString(16).padStart(2, "0");
+          }).join("");
+          localStorage.setItem("checkam.trial.browser", token);
+          if (localStorage.getItem("checkam.trial.browser") !== token) throw new Error("Storage unavailable");
+        }
+      } catch {
+        if (action === "redeem") trialMessage("Allow this browser to save site data and try again.");
+        return;
+      }
+      if (!code || !token) return;
+      var startedAt = Date.now();
+      var result;
+      try {
+        result = await post("/api/trial", { action: action, code: code, token: token });
+      } catch {
+        trialMessage("Connect to the internet and try again.");
+        return;
+      }
+      if (result.status === 200 && Number.isFinite(result.body.expiresAt) && Number.isFinite(result.body.serverTime)) {
+        if (action === "redeem") {
+          try {
+            localStorage.setItem("checkam.trial.code", code);
+          } catch {
+            trialMessage("Could not save access. Allow site storage and retry this code.");
+            return;
+          }
+        }
+        showTrial(result.body.expiresAt, result.body.serverTime, startedAt, onChange);
+      } else if ((result.status === 410 && !trialActive()) ||
+        (action === "status" && (result.status === 404 || result.status === 410))) {
+        showTrial(0, 0, 0, onChange);
+      } else if (action === "redeem") {
+        trialMessage(result.status === 400 || result.status === 404 || result.status === 410
+          ? "This code is invalid, already used, or expired." : "Could not check the code. Try again.");
+      }
+    });
+    trialRequest = run.catch(function () {});
+    return run;
+  }
+
+  function bindTrialForm(form, onChange) {
+    if (!form) return;
+    var input = form.querySelector("input");
+    var button = form.querySelector("button");
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      button.disabled = true;
+      checkTrial("redeem", input.value.trim(), onChange).finally(function () {
+        button.disabled = false;
+        if (trialActive()) input.value = "";
+      });
+    });
+  }
+
   /* ---------------- teaser: what was found, not what it says ---------------- */
 
   /** Group findings by charge type so the reader sees the shape of the
@@ -276,6 +380,11 @@
           "</div>" +
           '<button class="btn btn-ghost paywall-cta" id="btn-restore-access" type="button" aria-describedby="restore-status">Already paid? Restore access</button>' +
           '<p class="paywall-restore-status" id="restore-status" role="status" aria-live="polite" hidden></p>' +
+          '<details class="info-disclosure"><summary>Use a trial code</summary>' +
+          '<form id="report-trial-form"><label for="report-trial-code">Trial code</label>' +
+          '<input id="report-trial-code" maxlength="40" required autocomplete="off" spellcheck="false">' +
+          '<button class="btn btn-ghost paywall-cta" type="submit">Redeem code</button>' +
+          '<p data-trial-status role="status"></p></form></details>' +
           '<details class="info-disclosure"><summary>Restore help</summary><p class="paywall-note">After payment, Checkam saves the audit findings in this browser and adds View paid reports to the opening screen. If that local copy is unavailable, re-scan the original statement and use this receipt check. Another device or cleared browser data cannot restore the local copy yet.</p></details>' +
           '<label for="payment-email">Receipt email</label>' +
           '<input id="payment-email" type="email" autocomplete="email" required placeholder="you@example.com">' +
@@ -459,13 +568,17 @@
   var PAYWALL = {
     fingerprint: fingerprint,
     isUnlocked: isUnlocked,
+    trialActive: trialActive,
+    trialEndLabel: trialEndLabel,
+    bindTrialForm: bindTrialForm,
+    refreshTrial: function (onChange) { return checkTrial("status", null, onChange); },
     restore: restore,
     renderPanel: renderPanel,
     renderTeaser: renderTeaser,
     summariseLocked: summariseLocked,
 
     /** Called by the app once the results view is built. */
-    mount: function (mountEl, audit, ctx, fp, onUnlock) {
+    mount: function (mountEl, audit, ctx, fp, onUnlock, onTrialChange) {
       var version = ++mountVersion;
       onUnlockCallback = onUnlock;
       var receipt = readReceipts()[fp];
@@ -476,6 +589,7 @@
       }
       var restoreBtn = document.getElementById("btn-restore-access");
       if (restoreBtn) restoreBtn.addEventListener("click", function () { restoreAccess(fp, onUnlock, version); });
+      bindTrialForm(document.getElementById("report-trial-form"), onTrialChange || onUnlock);
       track("paywall_shown", {
         holderType: ctx.holderType,
         refundDue: (audit.summary && audit.summary.refundDue) || 0

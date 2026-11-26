@@ -80,6 +80,9 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 .ledger { padding: 22px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(16, 34, 27, .04); }
 .ledger-heading { display: flex; justify-content: space-between; gap: 16px; }
 .ledger-heading p { margin-bottom: 0; font-size: 13px; }
+#trial-tools { margin-bottom: 16px; }
+#trial-tools summary { cursor: pointer; font-weight: 800; }
+#generated-trial-code { overflow-wrap: anywhere; user-select: all; }
 .filters { display: grid; grid-template-columns: minmax(250px, 2fr) minmax(145px, 1fr) minmax(145px, 1fr) minmax(145px, 1fr) auto auto; align-items: end; gap: 10px; margin: 22px 0 12px; padding: 16px; background: var(--page); border: 1px solid var(--line); }
 .field { min-width: 0; }
 .clear-filters { padding-inline: 6px; }
