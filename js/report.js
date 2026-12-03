@@ -782,7 +782,7 @@
       srcLine = '<div><strong>Statement file:</strong> ' + esc(src.fileName) + (detail ? " — " + detail : "") + "</div>";
     }
     return '<div class="report-meta">' + srcLine +
-      '<div><strong>Statement period:</strong> ' + fmtDate(s.period.from) + " – " + fmtDate(s.period.to) + "</div>" +
+      '<div><strong>Statement period:</strong> ' + fmtDate((s.coveragePeriod || s.period).from) + " – " + fmtDate((s.coveragePeriod || s.period).to) + "</div>" +
       '<div><strong>Account type:</strong> ' + esc(ctx.accountType) + " (" + esc(ctx.holderType) + (ctx.salaryAccount ? ", salary account" : "") + ")</div>" +
       (audit.bankProfile ? '<div><strong>Bank profile:</strong> ' + esc(audit.bankProfile.name) + ' — ' + esc(audit.bankProfile.confidence) + ' (' + esc(audit.bankProfile.sourceLabel || 'CBN baseline') + ')</div>' : '') +
       '<div><strong>Transactions:</strong> ' + s.txnCount + " &nbsp; <strong>Charge lines:</strong> " + s.chargeCount + "</div>" +

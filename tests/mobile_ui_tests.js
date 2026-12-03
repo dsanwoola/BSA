@@ -10,6 +10,7 @@ module.exports = function (check) {
   });
   var data = { map: { date: 0, narration: 1, debit: 2 }, txns: [{ date: new Date() }], problems: [], ratio: 1, rec: null };
   var ctx = { $: function (id) { return nodes[id]; }, state: { rows: [["Date"], ["2026-01-01"]], meta: null },
+    window: { CBN_PRICING: require("../js/pricing.js") },
     currentMap: function () { return { map: data.map, dup: data.dup }; }, refreshRoleTags: function () {},
     REPORT: { fmtDate: function () { return "1 Jan 2026"; }, fmtN: function (n) { return "₦" + n; }, esc: String },
     PARSER: { buildTransactions: function () { return { txns: data.txns, problems: data.problems, openingBalance: null }; },
@@ -17,8 +18,14 @@ module.exports = function (check) {
       reconcileWithMeta: function () { return data.rec; },
       locateDifferences: function () { return { balanceGaps: [], excludedRows: [], summaryDifferences: [], hasDifferences: false }; } } };
   vm.runInNewContext(app.slice(app.indexOf("  function setScanDetails("), app.indexOf("  function wireMapping(")), ctx);
+  vm.runInNewContext(app.slice(app.indexOf("  function statementPeriods("), app.indexOf("  function runAudit(")), ctx);
   ctx.setScanDetails(false); ctx.refreshMappingStats();
   check("mobile: clean scan is collapsed with audit enabled", nodes['#scan-details'].hidden && !nodes['#btn-run-audit'].disabled && nodes['#btn-scan-details']['aria-expanded'] === 'false');
+  data.txns = [{date:new Date(2024,0,1)}, {date:new Date(2026,0,1)}];
+  ctx.refreshMappingStats();
+  check("upload: an overlong date range blocks auditing before checkout", nodes['#btn-run-audit'].disabled &&
+    nodes['#mapping-stats'].textContent.includes("more than 24 months"));
+  data.txns = [{ date: new Date() }];
   var locatorHtml = ctx.renderDifferenceLocator({
     hasDifferences: true,
     balanceGaps: [{ before: { page: 3, row: 20, date: new Date() }, after: { page: 4, row: 21, date: new Date() }, netAmount: 100, neededSide: 'debit', pageBoundary: true, expectedBalance: 900, actualBalance: 800, nextRowsContinue: true, summaryMatch: { interpretation: 'The statement debit total points to the same amount.' } }],

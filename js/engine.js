@@ -46,6 +46,7 @@
     return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
   }
   function daysBetween(a, b) { return Math.abs(a - b) / 86400000; }
+  function civilDay(date) { return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000; }
 
   /** Is the calendar month (y, m0) fully inside [minD, maxD]? */
   function monthFullyCovered(minD, maxD, y, m0) {
@@ -177,16 +178,30 @@
 
     /* ---- 2. pair VAT lines with their parent fee ---- */
     var charges = txns.filter(function (t) { return t.chargeType && t.debit > 0; });
+    var feesByDay = new Map(), transfersByDay = new Map(), atmsByReference = new Map();
+    function addTo(index, key, row) {
+      if (!index.has(key)) index.set(key, []);
+      index.get(key).push(row);
+    }
+    txns.forEach(function (t) {
+      if (!Number.isFinite(t.date?.getTime?.())) return;
+      var day = civilDay(t.date);
+      if (t.chargeType && t.chargeType !== "vat" && t.debit > 0) addTo(feesByDay, day, t);
+      if (t._isTransferDebit) addTo(transfersByDay, day, t);
+      var ref = statementReference(t);
+      if (t._isAtmWd && ref.length >= 6) addTo(atmsByReference, ref, t);
+    });
     charges.filter(function (t) { return t.chargeType === "vat"; }).forEach(function (v) {
       if (!Number.isFinite(v.date?.getTime?.())) return;
       var rate = RULES.vatRate(v.date);
       var best = null, bestDist = Infinity;
-      charges.forEach(function (f) {
-        if (f === v || f.chargeType === "vat" || !Number.isFinite(f.date?.getTime?.())) return;
+      var day = civilDay(v.date);
+      var nearby = [-2, -1, 0, 1, 2].flatMap(function (offset) { return feesByDay.get(day + offset) || []; });
+      nearby.forEach(function (f) {
         if (daysBetween(f.date, v.date) > 1.01) return;
         if (Math.abs(r2(f.debit * rate) - v.debit) > 0.06) return;
         var dist = Math.abs(f.index - v.index) + (f.hasSeparateVat ? 1000 : 0);
-        if (dist < bestDist) { bestDist = dist; best = f; }
+        if (dist < bestDist || (dist === bestDist && f.index < best.index)) { bestDist = dist; best = f; }
       });
       if (best) { best.hasSeparateVat = true; v.vatLinkIndex = best.index; v.vatParent = best; }
     });
@@ -200,7 +215,7 @@
           "CBN Guide to Charges 2020 — effective date"));
         return;
       }
-      findings.push(withBankContext(evaluate(t, txns, ctx, holderClass, bankProfile), bankProfile));
+      findings.push(withBankContext(evaluate(t, ctx, holderClass, bankProfile, transfersByDay, atmsByReference), bankProfile));
     });
 
     /* ---- 4. aggregate cross-checks ---- */
@@ -214,6 +229,7 @@
     aggLevy(txns, findings, ctx, aggregates);
     aggAtmFreeRule(txns, findings, covFrom, covTo, aggregates);
     aggCardMaintQuarter(txns, findings, ctx, aggregates);
+    aggRepeatedCharges(charges, aggregates);
 
     /* ---- 5. summary ---- */
     var sum = { violation: 0, compliant: 0, review: 0, advisory: 0 };
@@ -238,6 +254,7 @@
         refundDue: refund,
         underReview: reviewTotal,
         period: { from: minDate, to: maxDate },
+        coveragePeriod: { from: covFrom, to: covTo },
         txnCount: txns.length,
         chargeCount: charges.length
       },
@@ -248,7 +265,7 @@
   /* =====================================================================
    * PER-CHARGE EVALUATORS
    * ===================================================================== */
-  function evaluate(t, txns, ctx, holderClass, bankProfile) {
+  function evaluate(t, ctx, holderClass, bankProfile, transfersByDay, atmsByReference) {
     var rate = RULES.vatRate(t.date);
 
     switch (t.chargeType) {
@@ -388,7 +405,7 @@
 
       /* ---------- electronic transfers ---------- */
       case "eft": {
-        var linked = t._feeParent ? { transfers: [t._feeParent] } : linkTransfer(t, txns);
+        var linked = { transfers: t._feeParent ? [t._feeParent] : transfersByDay.get(civilDay(t.date)) || [] };
         var ownSameBankOnly = linked.transfers.length && linked.transfers.every(isOwnAccountSameBankTransfer);
         if (ownSameBankOnly || isOwnAccountSameBankTransfer(t)) {
           return mkFinding(t, "violation", 0,
@@ -459,7 +476,7 @@
       }
 
       /* ---------- ATM ---------- */
-      case "atm_fee": return evalAtm(t, txns, rate);
+      case "atm_fee": return evalAtm(t, atmsByReference, rate);
 
       /* ---------- SMS ---------- */
       case "sms_alert": {
@@ -583,10 +600,10 @@
   }
 
   /* ---------------- ATM evaluator ---------------- */
-  function evalAtm(t, txns, rate) {
+  function evalAtm(t, atmsByReference, rate) {
     var regime = RULES.atm.regime(t.date);
     var narration = PATTERNS.norm(t.narration);
-    var withdrawal = linkedAtmWithdrawal(t, txns);
+    var withdrawal = linkedAtmWithdrawal(t, atmsByReference);
     var evidence = narration + " " + PATTERNS.norm(withdrawal?.narration);
     if (/\b(INTERNATIONAL|FOREIGN|OVERSEAS|FX|USD|GBP|EUR)\b/.test(evidence)) {
       return mkFinding(t, "review", null, "International ATM withdrawals use cost recovery. Confirm the acquirer's actual fee.", regime.citation);
@@ -714,17 +731,6 @@
 
   /* ---------------- linkage helpers ---------------- */
 
-  /** Same-day outgoing transfers that are NOT themselves charges. */
-  function linkTransfer(fee, txns) {
-    var out = [];
-    txns.forEach(function (x) {
-      if (!x._isTransferDebit || x === fee) return;
-      if (!sameDay(x.date, fee.date)) return;
-      out.push(x);
-    });
-    return { transfers: out };
-  }
-
   /** Deterministic own-account/same-bank transfer marker. We only apply the
    *  exemption where the narration explicitly says it is an own/self transfer
    *  AND does not carry interbank rails such as NIP/NEFT/RTGS. Same-account-name
@@ -739,12 +745,15 @@
     return !interbankRails;
   }
 
-  function linkedAtmWithdrawal(fee, txns) {
-    var reference = String(fee.reference || fee.ref || "").trim();
+  function statementReference(txn) {
+    return String(txn.reference || txn.ref || "").trim();
+  }
+
+  function linkedAtmWithdrawal(fee, atmsByReference) {
+    var reference = statementReference(fee);
     if (reference.length < 6) return null;
-    var matches = txns.filter(function (t) {
-      return t._isAtmWd && Number.isFinite(t.date?.getTime?.()) && daysBetween(t.date, fee.date) <= 1.01 &&
-        String(t.reference || t.ref || "").trim() === reference;
+    var matches = (atmsByReference.get(reference) || []).filter(function (t) {
+      return daysBetween(t.date, fee.date) <= 1.01;
     });
     return matches.length === 1 ? matches[0] : null;
   }
@@ -823,9 +832,10 @@
   /** Levy (EMTL/stamp duty) total vs count of qualifying transfers. */
   function aggLevy(txns, findings, ctx, out) {
     if (ctx.salaryAccount) return; // exemptions require inspecting the underlying payment
+    var byIndex = new Map(findings.map(function (f) { return [f.txnIndex, f]; }));
     var levyTxns = txns.filter(function (t) {
       if (t.chargeType !== "levy") return false;
-      var f = findings.find(function (x) { return x.txnIndex === t.index; });
+      var f = byIndex.get(t.index);
       return f && f.verdict === "advisory";
     });
     if (!levyTxns.length) return;
@@ -923,6 +933,52 @@
           txns: list.map(function (t) { return t.index; })
         });
       }
+    });
+  }
+
+  function aggRepeatedCharges(charges, out) {
+    var serviceTypes = new Set(["camf", "card_maintenance", "sms_alert", "premium_account_forfeiture", "unknown_charge"]);
+    var repeated = new Map(), sameReference = new Map();
+    function add(map, key, charge) {
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(charge);
+    }
+    charges.forEach(function (t) {
+      if (!Number.isFinite(t.date?.getTime?.()) || t.chargeType === "vat") return;
+      if (serviceTypes.has(t.chargeType)) {
+        var label = t.chargeType === "unknown_charge" ? PATTERNS.norm(t.narration) : t.chargeType;
+        add(repeated, JSON.stringify([t.chargeType, label, r2(t.debit)]), t);
+      }
+      var ref = statementReference(t);
+      if (ref.length >= 6) add(sameReference, JSON.stringify([ref, civilDay(t.date), t.chargeType, r2(t.debit)]), t);
+    });
+    repeated.forEach(function (rows) {
+      var months = new Set(rows.map(function (t) { return monthKey(t.date); }));
+      if (months.size < 3) return;
+      var dates = Array.from(months).sort();
+      var type = rows[0].chargeType;
+      var label = type === "unknown_charge" ? rows[0].narration : RULES.typeNames[type];
+      out.push({
+        id: "recurring-" + rows[0].index, title: "Recurring deduction: " + label,
+        verdict: "advisory", excess: 0,
+        detail: rows.length + " deductions of " + fmtN(rows[0].debit) + " across " + months.size +
+          " months (" + dates[0] + " to " + dates[dates.length - 1] + "), totalling " +
+          fmtN(r2(rows.reduce(function (sum, t) { return sum + t.debit; }, 0))) +
+          ". Check whether the service and billing frequency match your account terms.",
+        citation: "Statement pattern only. Recurrence does not establish an overcharge.",
+        txns: rows.map(function (t) { return t.index; })
+      });
+    });
+    sameReference.forEach(function (rows) {
+      if (rows.length < 2) return;
+      out.push({
+        id: "repeat-ref-" + rows[0].index, title: "Possible duplicate deduction",
+        verdict: "review", excess: 0,
+        detail: rows.length + " rows share a date, charge type, reference and amount (" + fmtN(rows[0].debit) +
+          "). Check the original statement and whether any debit was reversed before disputing it.",
+        citation: "Statement pattern only. Reused references or table repetition can produce a match.",
+        txns: rows.map(function (t) { return t.index; })
+      });
     });
   }
 

@@ -6,7 +6,7 @@
 (function () {
   "use strict";
 
-  var APP_BUILD = 98; // shown in the header so stale cached code is obvious
+  var APP_BUILD = 99; // shown in the header so stale cached code is obvious
   window.BSA_BUILD = APP_BUILD;
   var ANALYTICS = window.BSA_ANALYTICS || { track: function () {}, flush: function () {}, fileType: function () { return "unknown"; } };
 
@@ -20,6 +20,7 @@
     rows: null, source: null, fileName: null,
     txns: null, problems: null, integrity: null, differences: null,
     audit: null, filter: "all",
+    ledgerPage: 0,
     fingerprint: null, restoredReport: false,
     letterFileName: "refund_demand_letter.docx", letterReturnId: "btn-letter",
     currentStep: "step-context"
@@ -619,7 +620,9 @@
     dz.addEventListener("dragleave", function () { dz.classList.remove("over"); });
     dz.addEventListener("drop", function (e) {
       e.preventDefault(); dz.classList.remove("over");
-      if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+      if (e.dataTransfer.files.length > 1) {
+        showError("Choose one consolidated statement for one account, covering up to 24 months.");
+      } else if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
     });
     fi.addEventListener("change", function () { if (fi.files.length) handleFile(fi.files[0]); fi.value = ""; });
     $("#btn-demo").addEventListener("click", loadDemo);
@@ -1060,6 +1063,15 @@
       btn.disabled = true; updateScanSummary("bad"); return;
     }
 
+    var periods = statementPeriods(built.txns);
+    if (window.CBN_PRICING.exceedsStatementLimit(periods.from, periods.to)) {
+      stat.className = "map-stat bad";
+      stat.textContent = "This statement covers more than 24 months. Export a date range of up to two years and try again.";
+      btn.disabled = true;
+      updateScanSummary("bad");
+      return;
+    }
+
     var ic = PARSER.integrityCheck(built.txns);
     state.integrity = ic;
     var range = REPORT.fmtDate(built.txns[0].date) + " – " + REPORT.fmtDate(built.txns[built.txns.length - 1].date);
@@ -1163,19 +1175,34 @@
   }
 
   /* ---------------- step 4: results ---------------- */
+  function statementPeriods(txns) {
+    var from = txns[0].date, to = from;
+    txns.forEach(function (txn) {
+      if (txn.date < from) from = txn.date;
+      if (txn.date > to) to = txn.date;
+    });
+    var meta = state.meta;
+    if (meta && meta.periodFrom && meta.periodTo && meta.periodFrom <= from && meta.periodTo >= to) {
+      return { from: meta.periodFrom, to: meta.periodTo };
+    }
+    return { from: from, to: to };
+  }
+
   function runAudit() {
     state.restoredReport = false;
+    state.ledgerPage = 0;
     // A new or re-run audit must prove its own fingerprint before any prior
     // in-memory unlock can expose paid details.
     state.fingerprint = null;
     // engine annotates txns in place; give it fresh shallow copies
     var txns = state.txns.map(function (t, i) {
-      return { index: i, date: t.date, narration: t.narration, debit: t.debit, credit: t.credit, balance: t.balance };
+      return { index: i, date: t.date, narration: t.narration, reference: t.reference, debit: t.debit, credit: t.credit, balance: t.balance };
     });
     state.ctx.overrides = state.ctx.overrides || {};
     // the statement's declared period widens month-coverage for cross-checks
-    state.ctx.statementFrom = state.meta ? state.meta.periodFrom : null;
-    state.ctx.statementTo = state.meta ? state.meta.periodTo : null;
+    var coverage = statementPeriods(txns);
+    state.ctx.statementFrom = coverage.from;
+    state.ctx.statementTo = coverage.to;
     var audit = ENGINE.audit(txns, state.ctx);
     audit.health = REPORT.statementHealth(audit, {
       transactionCount: txns.length,
@@ -1266,7 +1293,6 @@
     var locked = !paid && !trial;
     $("#paid-analysis").hidden = locked;
     if (locked) $("#paid-analysis").open = false;
-    var txns = state.auditTxns || [];
 
     var tabs = $(".tabs"), chips = $(".filter-chips"), paneAll = $("#pane-all");
     var letterBtn = $("#btn-letter"), csvBtn = $("#btn-export-csv"), printBtn = $("#btn-print");
@@ -1300,7 +1326,7 @@
         : savedLocally ? "Paid findings saved in this browser for your next visit." : "This browser could not save a return copy. Download or print the report before leaving.") + '</p>';
     $("#aggregates").innerHTML = REPORT.renderAggregates(audit);
     renderFindingsPane();
-    $("#all-txns").innerHTML = state.restoredReport ? "" : REPORT.renderAllTxns(txns, audit, RULES.typeNames);
+    renderLedgerPage();
     var allTab = $('.tab-btn[data-tab="all"]');
     if (allTab) allTab.style.display = state.restoredReport ? "none" : "";
     if (tabs) tabs.style.display = "";
@@ -1310,6 +1336,21 @@
     if (csvBtn) csvBtn.style.display = "";
     if (printBtn) printBtn.style.display = "";
     renderComplaintTracker();
+  }
+
+  function renderLedgerPage() {
+    var target = $("#all-txns");
+    var rows = state.auditTxns || [];
+    if (state.restoredReport || !rows.length) { target.innerHTML = ""; return; }
+    var pageSize = 200;
+    var first = state.ledgerPage * pageSize;
+    var last = Math.min(rows.length, first + pageSize);
+    target.innerHTML = REPORT.renderAllTxns(rows.slice(first, last), state.audit, RULES.typeNames) +
+      (rows.length <= pageSize ? "" :
+        '<nav class="btn-row no-print" aria-label="Transaction pages">' +
+        '<button class="btn btn-ghost" type="button" data-ledger-page="-1"' + (first === 0 ? " disabled" : "") + '>Previous</button>' +
+        '<span role="status">' + (first + 1) + '–' + last + ' of ' + rows.length + '</span>' +
+        '<button class="btn btn-ghost" type="button" data-ledger-page="1"' + (last === rows.length ? " disabled" : "") + '>Next</button></nav>');
   }
 
   /* Fingerprint this statement, then ask the server whether a receipt we
@@ -1372,6 +1413,16 @@
   }
 
   function wireResults() {
+    $("#all-txns").addEventListener("click", function (event) {
+      var button = event.target.closest("[data-ledger-page]");
+      if (!button || button.disabled) return;
+      var direction = button.dataset.ledgerPage;
+      state.ledgerPage += Number(direction);
+      renderLedgerPage();
+      var replacement = $('#all-txns [data-ledger-page="' + direction + '"]:not(:disabled)') ||
+        $("#all-txns [data-ledger-page]:not(:disabled)");
+      if (replacement) replacement.focus();
+    });
     $all(".filter-chip").forEach(function (ch) {
       ch.addEventListener("click", function () {
         state.filter = ch.getAttribute("data-filter");
@@ -1404,8 +1455,11 @@
       var idx = +e.target.getAttribute("data-idx");
       var val = e.target.value;
       if (val === "") return;
+      var ledgerPage = state.ledgerPage;
       state.ctx.overrides[idx] = val;
       runAudit();
+      state.ledgerPage = ledgerPage;
+      if (PAYWALL && (PAYWALL.trialActive() || PAYWALL.isUnlocked(state.fingerprint))) renderLedgerPage();
       // stay on the All-transactions tab
       $all(".tab-btn").forEach(function (x) { x.classList.toggle("on", x.getAttribute("data-tab") === "all"); });
       $("#pane-findings").style.display = "none";

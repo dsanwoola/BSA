@@ -343,7 +343,7 @@
     var s = audit.summary || {};
     var proven = s.refundDue || 0;
     var review = s.underReview || 0;
-    var period = s.period || {};
+    var period = s.coveragePeriod || s.period || {};
     var periodLabel = (period.from && period.to)
       ? REPORT().fmtDate(period.from) + " – " + REPORT().fmtDate(period.to)
       : "period not detected";
@@ -465,7 +465,7 @@
       return;
     }
     var email = emailInput.value.trim();
-    var period = (audit.summary && audit.summary.period) || {};
+    var period = (audit.summary && (audit.summary.coveragePeriod || audit.summary.period)) || {};
     var errEl = document.getElementById("paywall-error");
     if (errEl) errEl.hidden = true;
     if (btn) { btn.disabled = true; btn.textContent = "Preparing secure checkout…"; }
@@ -493,7 +493,9 @@
       if (r.status !== 200 || !r.body || !r.body.ok) {
         var reason = r.body && r.body.error === "payments_unconfigured"
           ? "Payments are not switched on yet. Please try again shortly."
-          : "Could not start checkout. Please check your connection and try again.";
+          : r.body && r.body.error === "period_too_long"
+            ? "Choose a statement covering up to 24 months."
+            : "Could not start checkout. Please check your connection and try again.";
         throw new Error(reason);
       }
       if (!receipt || !receipt.quote) {

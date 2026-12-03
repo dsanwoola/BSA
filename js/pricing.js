@@ -21,6 +21,7 @@
 
   var CURRENCY = "NGN";
   var BLOCK_MONTHS = 6;
+  var MAX_STATEMENT_MONTHS = 24;
   var MS_PER_DAY = 86400000;
 
   /* Naira per block, by who owns the account. CBN treats government/MDA
@@ -67,6 +68,18 @@
     return Math.round((days / 30.4375) * 10) / 10;
   }
 
+  function periodBoundary(start, months) {
+    var target = start.getUTCMonth() + months;
+    var lastDay = new Date(Date.UTC(start.getUTCFullYear(), target + 1, 0)).getUTCDate();
+    return new Date(Date.UTC(start.getUTCFullYear(), target, Math.min(start.getUTCDate(), lastDay + 1)));
+  }
+
+  function exceedsStatementLimit(from, to) {
+    var a = toDate(from), b = toDate(to);
+    if (!a || !b) return false;
+    return b >= a ? b >= periodBoundary(a, MAX_STATEMENT_MONTHS) : a >= periodBoundary(b, MAX_STATEMENT_MONTHS);
+  }
+
   function blocksForPeriod(from, to) {
     var a = toDate(from), b = toDate(to);
     if (!a || !b) return 1;
@@ -76,9 +89,7 @@
     // Use the original start for every boundary to avoid month-end drift.
     // If its day does not exist in the target month, include that whole month
     // (Aug 31–Feb 28 is one block; Mar 1 starts the next).
-    var targetMonth = a.getUTCMonth() + blocks * BLOCK_MONTHS;
-    var lastDay = new Date(Date.UTC(a.getUTCFullYear(), targetMonth + 1, 0)).getUTCDate();
-    var boundary = new Date(Date.UTC(a.getUTCFullYear(), targetMonth, Math.min(a.getUTCDate(), lastDay + 1)));
+    var boundary = periodBoundary(a, blocks * BLOCK_MONTHS);
     return b >= boundary ? blocks + 1 : blocks;
   }
 
@@ -136,6 +147,7 @@
     daysCovered: daysCovered,
     monthsCovered: monthsCovered,
     blocksForPeriod: blocksForPeriod,
+    exceedsStatementLimit: exceedsStatementLimit,
     dateKey: dateKey,
     normaliseHolder: normaliseHolder,
     formatNaira: formatNaira,

@@ -166,6 +166,9 @@ const payQuote = onRequest(
     }
     const from = parseDate(body.from);
     const to = parseDate(body.to);
+    if (PRICING.exceedsStatementLimit(body.from, body.to)) {
+      res.status(400).json({ ok: false, error: "period_too_long" }); return;
+    }
 
     /* The client's claimed period only ever decides how many 6-month blocks
      * are billed; it can never set the price directly. */
