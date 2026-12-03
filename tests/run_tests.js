@@ -34,11 +34,11 @@ check("launch: browser-only privacy remains explicit", indexHtml.indexOf("withou
 check("launch: pricing and fake refund preview are removed", indexHtml.indexOf("Launch monetization plan") < 0 && indexHtml.indexOf("₦42,875.00") < 0);
 check("launch: workflow remains behind progressive disclosure", /id="workflow-details"[^>]*aria-hidden="true"/.test(indexHtml) && appJs.indexOf('classList.add("workflow-open")') >= 0);
 check("launch: company attribution is present", indexHtml.indexOf("A product of Neighbours NG Technologies Ltd.") >= 0);
-check("launch: build 96 markers stay aligned", /var APP_BUILD = 96/.test(appJs) && (indexHtml.match(/\?v=96/g) || []).length === 17 && indexHtml.indexOf("?v=94") < 0);
+check("launch: build 97 markers stay aligned", /var APP_BUILD = 97/.test(appJs) && (indexHtml.match(/\?v=97/g) || []).length === 18 && indexHtml.indexOf("?v=94") < 0);
 
 check("launch: live checkout is enabled", indexHtml.indexOf('data-payments-live="true"') !== -1);
 
-check("word: UI downloads DOCX from edited preview", indexHtml.includes("Download Word (.docx)") && indexHtml.includes("js/word-export.js?v=96") && appJs.includes('window.BSA_WORD_EXPORT.toBlob($("#letter-text").value') && appJs.includes("refund_demand_letter.docx") && appJs.includes("cbn_escalation_letter.docx") && !appJs.includes("refund_demand_letter.txt") && appJs.includes("content instanceof Blob ? content"));
+check("word: UI downloads DOCX from edited preview", indexHtml.includes("Download Word (.docx)") && indexHtml.includes("js/word-export.js?v=97") && appJs.includes('window.BSA_WORD_EXPORT.toBlob($("#letter-text").value') && appJs.includes("refund_demand_letter.docx") && appJs.includes("cbn_escalation_letter.docx") && !appJs.includes("refund_demand_letter.txt") && appJs.includes("content instanceof Blob ? content"));
 
 var manifest = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "manifest.webmanifest"), "utf8"));
 var serviceWorker = fs.readFileSync(path.join(__dirname, "..", "service-worker.js"), "utf8");
@@ -46,7 +46,7 @@ check("pwa: document links the manifest, theme colour and Apple icon", indexHtml
 check("pwa: manifest has a stable standalone identity and root scope", manifest.id === "/" && manifest.start_url === "/" && manifest.scope === "/" && manifest.display === "standalone" && manifest.name.indexOf("Checkam") === 0);
 check("pwa: manifest supplies 192 and 512 any-purpose and maskable icons", ["any", "maskable"].every(function (purpose) { return ["192x192", "512x512"].every(function (size) { return manifest.icons.some(function (icon) { return icon.purpose === purpose && icon.sizes === size && icon.type === "image/png"; }); }); }));
 check("pwa: install control and iOS home-screen help are wired", indexHtml.includes('id="btn-install-app"') && indexHtml.includes('id="pwa-install-help"') && appJs.includes('beforeinstallprompt') && appJs.includes('Add to Home Screen') && appJs.includes('appinstalled'));
-check("pwa: service worker precaches private analysis, brand and export dependencies", serviceWorker.includes('checkam-static-v96') && serviceWorker.includes('/assets/checkam-logo.png') && serviceWorker.includes('/vendor/pdf.worker.min.js') && serviceWorker.includes('/vendor/xlsx.full.min.js') && serviceWorker.includes('/vendor/docx-9.6.1.js') && serviceWorker.includes('/js/parser.js?v=96') && serviceWorker.includes('/js/complaint-tracker.js?v=96') && serviceWorker.includes('/js/app.js?v=96'));
+check("pwa: service worker precaches private analysis, brand and export dependencies", serviceWorker.includes('checkam-static-v97') && serviceWorker.includes('/assets/checkam-logo.png') && serviceWorker.includes('/vendor/pdf.worker.min.js') && serviceWorker.includes('/vendor/xlsx.full.min.js') && serviceWorker.includes('/vendor/docx-9.6.1.js') && serviceWorker.includes('/js/parser.js?v=97') && serviceWorker.includes('/js/complaint-tracker.js?v=97') && serviceWorker.includes('/js/app.js?v=97'));
 check("pwa: service worker leaves payment and analytics APIs on the network", serviceWorker.includes('url.pathname.indexOf("/api/") === 0') && serviceWorker.indexOf('url.pathname.indexOf("/api/") === 0') < serviceWorker.indexOf('request.mode === "navigate"'));
 check("pwa: navigation uses the network first with an offline app-shell fallback", serviceWorker.includes('request.mode === "navigate"') && serviceWorker.includes('return caches.match("/index.html")') && serviceWorker.includes('self.clients.claim()'));
 check("pwa: service worker registration bypasses the HTTP cache", appJs.includes('updateViaCache: "none"') && appJs.includes('navigator.serviceWorker.register("/service-worker.js"'));
@@ -226,65 +226,39 @@ res = ENGINE.audit([
 check("card maint in different quarters = no duplicate flag",
   !res.aggregates.some(function (a) { return a.id.indexOf("cardq") === 0 && a.verdict === "violation"; }));
 
-/* ---------------- CBN Guide to Charges 2026 (effective 1 May 2026) ---------------- */
-// EFT tier switch
-check("2026 guide: eft tiers before 1 May 2026 (legacy)",
-  RULES.eftFeeFor(3000, D(2026, 4, 30)) === 10 && RULES.eftFeeFor(20000, D(2026, 4, 30)) === 25 && RULES.eftFeeFor(80000, D(2026, 4, 30)) === 50);
-check("2026 guide: eft tiers from 1 May 2026 (≤5k free, 10, 50)",
-  RULES.eftFeeFor(3000, D(2026, 5, 1)) === 0 && RULES.eftFeeFor(20000, D(2026, 5, 1)) === 10 && RULES.eftFeeFor(80000, D(2026, 5, 1)) === 50);
-check("2026 guide: eftFeeFor without a date keeps legacy tiers", RULES.eftFeeFor(3000) === 10);
-
-// Transfer fee on a small transfer after 1 May 2026 must be FREE
-res = ENGINE.audit([
-  T(0, D(2026, 6, 10), "NIP/TRF TO MAMA PUT KITCHEN", 4000, 0),
-  T(1, D(2026, 6, 10), "NIP TRANSFER CHARGE", 10.75, 0)
-], CTX_SAVINGS);
-f = findFor(res, 1);
-check("2026 guide: fee on ≤₦5,000 transfer after May 2026 = violation (free tier)",
-  f.verdict === "violation" && Math.abs(f.excess - 10.75) < 0.02, "verdict=" + f.verdict + " excess=" + f.excess);
-
-// ₦10 fee on a mid-tier transfer after May 2026 is compliant
+/* ---------------- Official CBN register and rule dates ---------------- */
+check("CBN §10.2: 2026 draft does not change the approved transfer bands",
+  [5000, 5000.01, 50000, 50000.01].map(x => RULES.eftFeeFor(x, D(2026, 6, 10))).join(",") === "10,25,25,50");
 res = ENGINE.audit([
   T(0, D(2026, 6, 10), "NIP/TRF TO VENDOR LTD", 20000, 0),
-  T(1, D(2026, 6, 10), "NIP TRANSFER CHARGE", 10.75, 0)
+  T(1, D(2026, 6, 10), "NIP TRANSFER CHARGE", 28, 0)
 ], CTX_SAVINGS);
-check("2026 guide: ₦10.75 fee on ₦20k transfer after May 2026 = compliant", findFor(res, 1).verdict === "compliant");
+check("CBN transfer cap works without a bank tariff", findFor(res, 1).verdict === "violation" &&
+  findFor(res, 1).allowed === 26.88 && findFor(res, 1).citation.includes("§10.2"));
 
-// ₦25-style legacy fee after May 2026 must be caught
-res = ENGINE.audit([
-  T(0, D(2026, 6, 10), "NIP/TRF TO VENDOR LTD", 20000, 0),
-  T(1, D(2026, 6, 10), "NIP TRANSFER CHARGE", 26.88, 0)
-], CTX_SAVINGS);
-check("2026 guide: legacy ₦25 fee charged after May 2026 = violation", findFor(res, 1).verdict === "violation");
-
-// Card maintenance abolished from 1 May 2026 — any account type
 res = ENGINE.audit([T(0, D(2026, 5, 2), "CARD MAINT FEE", 53.75, 0)], CTX_SAVINGS);
-f = findFor(res, 0);
-check("2026 guide: card maintenance after 1 May 2026 = violation even on savings",
-  f.verdict === "violation" && f.excess === 53.75, "verdict=" + f.verdict + " excess=" + f.excess);
-res = ENGINE.audit([T(0, D(2026, 4, 20), "CARD MAINT FEE", 53.75, 0)], CTX_SAVINGS);
-check("2026 guide: card maintenance before 1 May 2026 still compliant on savings", findFor(res, 0).verdict === "compliant");
-
-// Card issuance cap rises to ₦1,500
+check("CBN §10.4.2: the savings-card cap still applies after the draft date", findFor(res, 0).verdict === "compliant");
 res = ENGINE.audit([T(0, D(2026, 6, 10), "DEBIT CARD ISSUANCE FEE", 1612.50, 0)], CTX_SAVINGS);
-check("2026 guide: ₦1,612.50 card issuance after May 2026 = compliant (₦1,500+VAT)", findFor(res, 0).verdict === "compliant");
-res = ENGINE.audit([T(0, D(2026, 4, 10), "DEBIT CARD ISSUANCE FEE", 1612.50, 0)], CTX_SAVINGS);
-check("2026 guide: ₦1,612.50 card issuance before May 2026 = violation (₦1,000+VAT cap)", findFor(res, 0).verdict === "violation");
-
-// CAMF per-mille schedule
-check("2026 guide: CAMF per-mille schedule",
-  RULES.camf.perMilleFor(D(2026, 4, 30)) === 1 && RULES.camf.perMilleFor(D(2026, 5, 1)) === 0.5 && RULES.camf.perMilleFor(D(2027, 1, 1)) === 0);
-
-// CAMF recomputation at ₦0.5/mille: June 2026, turnover 100,000 → cap ₦50 ex-VAT
+check("CBN §10.6: issuance above ₦1,000 plus VAT is flagged", findFor(res, 0).excess === 537.50);
+check("CBN §3.1: verified CAMF remains ₦1 per mille", RULES.camf.perMilleFor(D(2026, 5, 1)) === 1);
 res = ENGINE.audit([
   T(0, D(2026, 6, 1), "POS PURCHASE SHOPRITE", 60000, 0),
   T(1, D(2026, 6, 15), "NIP/TRF TO VENDOR LTD", 40000, 0),
   T(2, D(2026, 6, 30), "ACCOUNT MAINTENANCE FEE JUNE", 107.50, 0),
   T(3, D(2026, 6, 30), "POS PURCHASE FILLING STATION", 1, 0)
 ], CTX_CURRENT);
-var camf26 = res.aggregates.find(function (a) { return a.id.indexOf("camf") === 0; });
-check("2026 guide: CAMF recomputed at ₦0.5/mille = overcharge flagged",
-  camf26 && camf26.verdict === "violation" && Math.abs(camf26.excess - 50) < 0.5, camf26 && ("verdict=" + camf26.verdict + " excess=" + camf26.excess));
+check("CBN CAMF: June 2026 is audited at the verified cap", res.aggregates.some(a => a.id === "camf-2026-06" && a.verdict === "compliant"));
+res = ENGINE.audit([
+  T(0, D(2025, 12, 31), "CASH DEPOSIT PROCESSING FEE", 100, 0),
+  T(1, D(2026, 1, 1), "CASH DEPOSIT PROCESSING FEE", 100, 0),
+  T(2, D(2026, 1, 1), "CASH HANDLING FEE", 100, 0),
+  T(3, D(2026, 1, 2), "CASH WITHDRAWAL PROCESSING FEE", 100, 0)
+], CTX_CURRENT);
+check("CBN cash circular: deposit removal uses the effective date and requires a clear deposit narration",
+  findFor(res, 0).verdict === "review" && findFor(res, 1).excess === 100 &&
+  findFor(res, 1).citation.includes("FPRD/DIR/PUB/CIR/001/011") && findFor(res, 2).verdict === "review" &&
+  findFor(res, 3).verdict === "review");
+check("CBN report links to official publications", REPORT.reportMeta(res, CTX_CURRENT).includes(RULES.publications.guide2020.url));
 
 // USSD session fees
 res = ENGINE.audit([T(0, D(2025, 3, 10), "USSD SESSION CHARGE", 6.98, 0)], CTX_SAVINGS);
@@ -371,7 +345,7 @@ res = ENGINE.audit([
   T(1, D(2026, 6, 10), "NIP TRANSFER CHARGE", 10.75, 0)
 ], { accountType: "savings", holderType: "individual", bankId: "sterling" });
 f = findFor(res, 1);
-check("bank-aware: Sterling-published legacy ₦10.75 fee is still violation after CBN 2026 free tier", f && f.verdict === "violation" && f.bankProfile && f.bankProfile.id === "sterling", f && JSON.stringify({ verdict: f.verdict, allowed: f.allowed, reason: f.reason }));
+check("bank-aware: Sterling comparison agrees with the official small-transfer cap", f && f.verdict === "compliant" && f.bankProfile && f.bankProfile.id === "sterling", f && JSON.stringify({ verdict: f.verdict, allowed: f.allowed, reason: f.reason }));
 
 res = ENGINE.audit([T(0, D(2025, 5, 10), "DEBIT CARD ISSUANCE FEE", 1200, 0)], { accountType: "savings", holderType: "individual", bankId: "stanbic" });
 f = findFor(res, 0);
@@ -472,9 +446,9 @@ check("2026 stamp duty on outgoing transfer = compliant", findFor(res, 1).verdic
 
 /* ---------------- engine: SMS ---------------- */
 res = ENGINE.audit([T(0, D(2024, 6, 10), "SMS ALERT CHARGE", 4, 0)], CTX_SAVINGS);
-check("₦4 SMS in 2024 = compliant", findFor(res, 0).verdict === "compliant");
+check("₦4 SMS in 2024 requires cost evidence", findFor(res, 0).verdict === "advisory");
 res = ENGINE.audit([T(0, D(2025, 5, 10), "SMS ALERT CHARGE", 6, 0)], CTX_SAVINGS);
-check("₦6 SMS in 2025 = compliant", findFor(res, 0).verdict === "compliant");
+check("₦6 SMS in 2025 requires cost evidence", findFor(res, 0).verdict === "advisory");
 res = ENGINE.audit([T(0, D(2025, 5, 31), "SMS ALERT CHARGES APRIL", 168, 0)], CTX_SAVINGS);
 check("₦168 bulk SMS (28×₦6) = advisory with count", findFor(res, 0).verdict === "advisory" && /28/.test(findFor(res, 0).reason));
 res = ENGINE.audit([T(0, D(2025, 5, 31), "SMS ALERT CHARGE", 7.34, 0)], CTX_SAVINGS);
@@ -579,13 +553,13 @@ check("manual 'not a charge' works", res.findings.length === 0);
 
 /* ---------------- uploaded CBN guide: additional charge caps ---------------- */
 res = ENGINE.audit([T(0, D(2025, 5, 10), "CHEQUE BOOK 50 LEAVES", 1612.50, 0)], CTX_CURRENT);
-check("CBN guide: 50-leaf cheque book ₦1,500+VAT compliant", findFor(res, 0).verdict === "compliant");
+check("CBN guide: cheque book fee requires evidence of actual cost", findFor(res, 0).verdict === "advisory");
 res = ENGINE.audit([T(0, D(2025, 5, 10), "CHEQUE BOOK 50 LEAVES", 2000, 0)], CTX_CURRENT);
-check("CBN guide: 50-leaf cheque book over cap violation", findFor(res, 0).verdict === "violation");
+check("CBN guide: cheque book fee requires evidence of actual cost", findFor(res, 0).verdict === "advisory");
 res = ENGINE.audit([T(0, D(2025, 5, 10), "NON CLEARING WITHDRAWAL SLIP 100 LEAVES", 3150, 0)], CTX_CURRENT);
-check("CBN guide: non-clearing slip 100 leaves VAT-inclusive compliant", findFor(res, 0).verdict === "compliant");
-res = ENGINE.audit([T(0, D(2025, 5, 10), "BANK DRAFT FEE", 376.25, 0)], CTX_CURRENT);
-check("CBN guide: current-account customer draft cap ₦350+VAT compliant", findFor(res, 0).verdict === "compliant");
+check("CBN guide: non-clearing slip requires manual review", findFor(res, 0).verdict === "review");
+res = ENGINE.audit([T(0, D(2025, 5, 10), "BANK DRAFT FEE", 322.50, 0)], CTX_CURRENT);
+check("CBN guide: current-account customer draft cap ₦300+VAT compliant", findFor(res, 0).verdict === "compliant");
 res = ENGINE.audit([T(0, D(2025, 5, 10), "BANK DRAFT FEE", 600, 0)], CTX_CURRENT);
 check("CBN guide: current-account customer draft over cap violation", findFor(res, 0).verdict === "violation");
 res = ENGINE.audit([T(0, D(2025, 5, 10), "CREDIT CARD INTEREST CHARGE", 2500, 0)], CTX_CURRENT);
@@ -638,7 +612,7 @@ res = ENGINE.audit([
   T(1, D(2025, 5, 11), "SMS ALERT CHARGE", 6, 0)
 ], CTX_CURRENT);
 check("summary refund equals violation excess", res.summary.refundDue === 1000);
-check("summary counts", res.summary.counts.violation === 1 && res.summary.counts.compliant === 1);
+check("summary counts", res.summary.counts.violation === 1 && res.summary.counts.advisory === 1);
 
 /* ---------------- hero section, metadata mining & checksum ---------------- */
 var heroRows = [
@@ -1318,7 +1292,7 @@ var reportJs = readSrc("/../js/report.js");
 var betaGuide = readSrc("/../BETA_TESTING.md");
 check("static: minimalist Checkam launch appears in app", indexHtml.indexOf("Check your bank charges") !== -1 && indexHtml.indexOf("Check my statement") !== -1 && indexHtml.indexOf("Try a sample") !== -1 && indexHtml.indexOf("without uploading your file") !== -1 && indexHtml.indexOf("Launch monetization plan") === -1 && indexHtml.indexOf("₦42,875.00") === -1 && appCss.indexOf(".launch-hero") !== -1 && appCss.indexOf(".workflow-details") !== -1);
 check("static: BETA_TESTING documents privacy-safe diagnostics", betaGuide.indexOf("anonymized parser diagnostic") !== -1 && betaGuide.indexOf("must not contain names") !== -1);
-check("static: APP_BUILD and cache bust agree on 96", appJs.indexOf("APP_BUILD = 96") !== -1 && (indexHtml.match(/v=96/g) || []).length >= 8 && indexHtml.indexOf("v=94") === -1);
+check("static: APP_BUILD and cache bust agree on 97", appJs.indexOf("APP_BUILD = 97") !== -1 && (indexHtml.match(/v=97/g) || []).length >= 8 && indexHtml.indexOf("v=94") === -1);
 check("static: mobile uses compact progress and hides duplicate intro guidance", indexHtml.indexOf('id="mobile-step-count"') !== -1 && indexHtml.indexOf('id="mobile-step-fill"') !== -1 && appCss.indexOf(".mobile-step-summary { display: grid;") !== -1 && appCss.indexOf("#step-context .panel > h2") !== -1 && appCss.indexOf("#launch-guide {\n    display: none;") !== -1);
 check("static: mobile layout safeguards are present", appCss.indexOf("mobile-first polish") !== -1 && appCss.indexOf("Swipe sideways to see all columns") !== -1 && appCss.indexOf(".chips { display: grid; grid-template-columns: 1fr;") !== -1 && appCss.indexOf("input, select, textarea { font-size: 16px;") !== -1);
 check("static: old SME premium surfaces stay disabled", indexHtml.indexOf('id="sme-dashboard-root"') === -1 && appJs.indexOf("bsa-premium-sme") === -1 && appJs.indexOf("btn-premium-unlock") === -1);
@@ -1341,7 +1315,7 @@ check("hosting: exclude hidden directory descendants", hostingIgnores.indexOf("*
 check("hosting: exclude backend source and deployment logs", ["functions/**", "firestore.rules", "package.json", "package-lock.json", "*-debug.log"].every(function(pattern) { return hostingIgnores.indexOf(pattern) !== -1; }));
 check("hosting: app shell, service worker and manifest are revalidated instead of cached as immutable", hostingHeaders.some(function (rule) { return rule.source === "/" && /no-cache/.test(rule.headers[0].value) && /no-store/.test(rule.headers[0].value); }) && hostingHeaders.some(function (rule) { return rule.source === "/service-worker.js" && /no-cache/.test(rule.headers[0].value); }) && hostingHeaders.some(function (rule) { return rule.source === "/manifest.webmanifest" && /no-cache/.test(rule.headers[0].value); }) && !hostingHeaders.some(function (rule) { return rule.source === "**/*.@(js|css)"; }));
 var functionsIndex = readSrc("/../functions/index.js");
-check("analytics: client is loaded and cache-busted", indexHtml.indexOf('js/analytics.js?v=96') !== -1 && analyticsJs.indexOf('BSA_ANALYTICS') !== -1 && analyticsJs.indexOf('/api/analytics') !== -1);
+check("analytics: client is loaded and cache-busted", indexHtml.indexOf('js/analytics.js?v=97') !== -1 && analyticsJs.indexOf('BSA_ANALYTICS') !== -1 && analyticsJs.indexOf('/api/analytics') !== -1);
 check("analytics: backend route is configured", firebaseJson.indexOf('"source": "/api/analytics"') !== -1 && firebaseJson.indexOf('"function": "analytics"') !== -1 && firebaseJson.indexOf('"source": "functions"') !== -1);
 check("analytics: backend uses aggregate counters only", functionsIndex.indexOf('analytics_daily') !== -1 && functionsIndex.indexOf('FieldValue.increment') !== -1 && functionsIndex.indexOf('raw statement') === -1 && functionsIndex.indexOf('narration') === -1);
 check("analytics: key journey events are instrumented", appJs.indexOf('"app_load"') !== -1 && appJs.indexOf('"file_selected"') !== -1 && appJs.indexOf('"file_read_success"') !== -1 && appJs.indexOf('"audit_completed"') !== -1 && appJs.indexOf('"recovery_pack_request"') !== -1);

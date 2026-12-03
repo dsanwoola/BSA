@@ -58,8 +58,9 @@
     { type: "atm_fee", re: /ATM.{0,25}(FEE|CHARGE|CHG|SURCHARGE|COMM)|REMOTE.?ON.?US|NOT.?ON.?US|ATM DECLINE|INTERSWITCH.{0,12}(FEE|CHARGE)|ATM WD (FEE|CHG)/ },
 
     // --- cash handling (cashless policy) -------------------------------------
-    { type: "cash_deposit_fee", re: /CASH DEPOSIT.{0,15}(FEE|CHARGE|CHG|PROCESSING)|PROCESSING FEE.{0,12}(CASH|DEPOSIT)|CASH HANDLING/ },
-    { type: "cash_withdrawal_fee", re: /CASH WITHDRAWAL.{0,15}(FEE|CHARGE|CHG|PROCESSING)|PROCESSING FEE.{0,12}WITHDRAWAL/ },
+    { type: "cash_deposit_fee", re: /CASH DEPOSIT.{0,15}(FEE|CHARGE|CHG|PROCESSING)|PROCESSING FEE.{0,12}(CASH )?DEPOSIT/ },
+    { type: "cash_withdrawal_fee", re: /CASH WITHDRAWAL.{0,15}(FEE|CHARGE|CHG|PROCESSING)|PROCESSING FEE.{0,12}(CASH )?WITHDRAWAL/ },
+    { type: "unknown_charge", re: /\bCASH HANDLING\b|\bCASH PROCESSING (FEE|CHARGE)\b/ },
 
     // --- USSD session fees (must precede "eft": plain "USSD ... FEE" with
     //     SESSION wording is a telco session pass-through, not a transfer fee;

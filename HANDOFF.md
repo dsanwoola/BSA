@@ -588,6 +588,21 @@ firebase deploy --only firestore:rules
 - Updated the PWA cache to build 95 while keeping the admin page network-only.
 - Verified with the complete automated suite: 557 tests pass.
 
+## Official CBN charge register
+
+`js/cbn-charges.js` stores the CBN sources used by the audit, their effective
+dates and section references, and the supported charge limits. The rules
+load it before the audit runs locally. A published bank tariff can identify
+a price difference for review. The confirmed CBN rule sets the regulatory
+ceiling. The covered Guide entries are common Part 1 bank charges, with
+separate updates for ATM and cash handling.
+
+The April 2026 exposure draft is excluded from automated limits. Add a
+replacement only after checking its final publication and effective date
+against the CBN. For historical cash charges outside the verified date
+ranges, check the circular in force at the time. Saved reports retain their
+original findings and can be checked again with the same statement and receipt.
+
 ## AgentMail payment confirmations
 
 The `paymentConfirmation` function watches the default Firestore database in

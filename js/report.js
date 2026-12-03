@@ -772,7 +772,8 @@
   /* ---------------- printable report header ---------------- */
   function reportMeta(audit, ctx, src) {
     var s = audit.summary;
-    var rulesMeta = (typeof global !== "undefined" && global.CBN_RULES && global.CBN_RULES.metadata) ? global.CBN_RULES.metadata : null;
+    var rules = typeof module !== "undefined" && module.exports ? require("./rules.js") : global.CBN_RULES;
+    var rulesMeta = rules.metadata;
     src = src || {};
     var srcLine = "";
     if (src.fileName) {
@@ -785,11 +786,19 @@
       '<div><strong>Account type:</strong> ' + esc(ctx.accountType) + " (" + esc(ctx.holderType) + (ctx.salaryAccount ? ", salary account" : "") + ")</div>" +
       (audit.bankProfile ? '<div><strong>Bank profile:</strong> ' + esc(audit.bankProfile.name) + ' — ' + esc(audit.bankProfile.confidence) + ' (' + esc(audit.bankProfile.sourceLabel || 'CBN baseline') + ')</div>' : '') +
       '<div><strong>Transactions:</strong> ' + s.txnCount + " &nbsp; <strong>Charge lines:</strong> " + s.chargeCount + "</div>" +
-      '<div><strong>Audited against:</strong> CBN Guide to Charges plus selected bank tariff presentation where captured. Bank tariff figures are never allowed to override a stricter CBN cap; if the bank publishes a lower price, BSA uses the lower customer-facing price.</div>' +
-      '<div><strong>Regulatory baseline:</strong> CBN Guide to Charges (eff. 1 Jan 2020), CBN Guide/changes effective 2026 where encoded, ATM Fee Circular (eff. 1 Mar 2025), Finance Act 2020 (EMTL), Nigeria Tax Act 2025 (stamp duty, eff. 1 Jan 2026), CBN Cashless Policy circulars</div>' +
-      (rulesMeta ? '<div><strong>Rules version:</strong> ' + esc(rulesMeta.version) + ' &nbsp; <strong>Last reviewed:</strong> ' + esc(rulesMeta.lastReviewed) + '</div>' : '') +
+      '<div><strong>Audited against:</strong> CBN Guide to Charges plus selected bank tariff presentation where captured. The CBN ceiling determines regulatory findings. A lower published bank price may warrant a separate check.</div>' +
+      renderCbnSources(rules.publications) +
+      '<div><strong>Audit rules version:</strong> ' + esc(audit.rulesVersion || 'Earlier saved audit') + ' &nbsp; <strong>Reference reviewed:</strong> ' + esc(rulesMeta.lastReviewed) + '</div>' +
       (audit.bankProfile && audit.bankProfile.notes && audit.bankProfile.notes.length ? '<div><strong>Bank-source note:</strong> ' + esc(audit.bankProfile.notes.join(' ')) + '</div>' : '') +
       "</div>";
+  }
+
+  function renderCbnSources(publications) {
+    return '<details class="info-disclosure"><summary>Official CBN sources</summary><ul>' +
+      Object.values(publications).map(function (source) {
+        return '<li><a href="' + esc(source.url) + '" target="_blank" rel="noopener noreferrer">' +
+          esc(source.title) + '</a> (' + esc(source.reference) + '; effective ' + esc(source.effectiveFrom) + ')</li>';
+      }).join("") + '</ul></details>';
   }
 
   var API = {

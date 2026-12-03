@@ -1,0 +1,82 @@
+/* Source register and machine-readable banking charge limits. */
+(function (global) {
+  "use strict";
+
+  var publications = Object.freeze({
+    guide2020: Object.freeze({
+      title: "CBN Guide to Charges 2020",
+      reference: "FPR/DIR/GEN/CIR/07/042",
+      effectiveFrom: "2020-01-01",
+      url: "https://www.cbn.gov.ng/Out/2022/CCD/Guide%20to%20Charges%20by%20Banks%20Other%20Financial%20and%20Non-Financial%20Institutions%20eff%20Jan%201%202020.pdf"
+    }),
+    atm2025: Object.freeze({
+      title: "CBN Review of ATM Transaction Fees",
+      reference: "Circular of 10 February 2025, revising §10.7",
+      effectiveFrom: "2025-03-01",
+      url: "https://www.cbn.gov.ng/FAQS/"
+    }),
+    cash2024: Object.freeze({
+      title: "CBN Processing Fees on Cash Deposits",
+      reference: "BSD/DIR/PUB/LAB/017/007",
+      effectiveFrom: "2024-05-06",
+      url: "https://www.cbn.gov.ng/Out/2024/CCD/PROCESSING%20FEES%20ON%20CASH%20DEPOSITS-%20MAY%202024.pdf"
+    }),
+    cash2026: Object.freeze({
+      title: "CBN Revised Cash-Related Policies",
+      reference: "FPRD/DIR/PUB/CIR/001/011",
+      effectiveFrom: "2026-01-01",
+      url: "https://www.cbn.gov.ng/Out/2025/CCD/CIRCULAR%20ON%20REVISED%20CASH-RELATED%20POLICIES.pdf"
+    })
+  });
+
+  // The April 2026 exposure draft has no entry: only verified effective instruments drive verdicts.
+  var records = {
+    eft: ["guide2020", "10.2", { tiers: [[5000, 10], [50000, 25], [Infinity, 50]] }],
+    camf: ["guide2020", "3.1 and glossary", { perMille: 1, accounts: ["current"] }],
+    card_maintenance: ["guide2020", "10.4.2", { max: 50, accounts: ["savings"], unit: "quarter" }],
+    card_issuance: ["guide2020", "10.5.1–10.5.3 and 10.6.1–10.6.3", { max: 1000 }],
+    atm_legacy: ["guide2020", "10.7", { onUs: 0, notOnUsFee: 35, freeNotOnUsPerMonth: 3 }],
+    atm: ["atm2025", "", { onUs: 0, onSitePer20k: 100, offSiteMaxPer20k: 600, chunk: 20000 }],
+    hardware_token: ["guide2020", "10.1.1 and 10.1.3", { max: 2500, vat: true }],
+    bills_payment: ["guide2020", "10.1.4", { max: 500, vat: true, perUnit: "beneficiary" }],
+    rtgs: ["guide2020", "10.3", { max: 950, vat: true }],
+    standing_order: ["guide2020", "9.6", { max: 50, vat: true, perUnit: "transaction" }],
+    stopped_cheque: ["guide2020", "9.9", { max: 500, vat: true, perUnit: "order" }],
+    counter_cheque: ["guide2020", "11.16.2", { max: 50, vat: true, perUnit: "leaflet" }],
+    statement_request: ["guide2020", "11.4", { max: 20, vat: true, perUnit: "page" }],
+    bulk_payment: ["guide2020", "10.9", { max: 15, vat: true, perUnit: "beneficiary" }],
+    cashback_purchase: ["guide2020", "10.14", { max: 100, vat: true, perUnit: "₦20,000" }],
+    cheque_book: ["guide2020", "11.16.1", { basis: "cost_recovery" }],
+    bank_draft: ["guide2020", "9.1", { current: 300, savings: 500, nonCustomerBase: 500, nonCustomerRate: 0.001 }],
+    sms_alert: ["guide2020", "10.10.1", { basis: "cost_recovery" }],
+    email_alert: ["guide2020", "10.10.2", { max: 0 }],
+    pin_reset: ["guide2020", "10.11–10.12", { max: 0 }],
+    account_closure: ["guide2020", "11.2", { max: 0 }],
+    account_reactivation: ["guide2020", "11.1", { max: 0 }],
+    letter_of_discharge: ["guide2020", "11.8", { max: 0 }],
+    draft_repurchase: ["guide2020", "9.2", { max: 0 }],
+    cash_deposit_suspension: ["cash2024", "", { max: 0, through: "2024-09-30" }],
+    excess_cash_deposit: ["cash2026", "1", { max: 0 }],
+    excess_cash_withdrawal: ["cash2026", "2, 5 and 10", {
+      individual: { threshold: 500000, rate: 0.03 },
+      business: { threshold: 5000000, rate: 0.05 }
+    }]
+  };
+
+  function citation(id) {
+    var row = records[id];
+    var source = publications[row[0]];
+    return source.title + " (" + source.reference + (row[1] ? ", §" + row[1] : "") + ")";
+  }
+
+  var entries = {};
+  Object.keys(records).forEach(function (id) {
+    var row = records[id];
+    entries[id] = Object.freeze(Object.assign({}, row[2], {
+      publication: row[0], effectiveFrom: publications[row[0]].effectiveFrom, citation: citation(id)
+    }));
+  });
+  var api = Object.freeze({ publications: publications, entries: Object.freeze(entries) });
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else global.CBN_CHARGES = api;
+})(typeof window !== "undefined" ? window : globalThis);

@@ -73,20 +73,12 @@
     if (!profile || profile.id === "other") return "";
     var sched = profile.publicBankSchedule || {};
     var bits = [];
-    if (type === "eft" && (sched.eftFeeFor || sched.eftVatInclusiveFor)) bits.push("bank publishes transfer-fee bands; BSA compares them with the CBN date-aware cap and uses the lower/customer-friendlier ceiling");
+    if (type === "eft" && (sched.eftFeeFor || sched.eftVatInclusiveFor)) bits.push("bank publishes transfer-fee bands; BSA shows them alongside the official CBN ceiling");
     if (type === "sms_alert" && sched.smsUnitMax) bits.push("bank publishes SMS alert unit cost");
     if ((type === "card_issuance" || type === "card_maintenance") && (sched.cardIssuanceMax || sched.cardIssuanceVatInclusiveMax || sched.cardMaintenanceMax)) bits.push("bank publishes card-charge figures");
     if (type === "atm_fee" && (sched.atmOnsitePer20k || sched.atmOnsiteVatInclusivePer20k || sched.atmOffsitePer20k || sched.atmOffsiteVatInclusivePer20k)) bits.push("bank publishes ATM fee figures");
     if ((type === "cheque_book" || type === "stopped_cheque" || type === "returned_unfunded") && (sched.chequeBook50Max || sched.chequeBook100Max || sched.stoppedChequeMax || sched.returnedUnfunded)) bits.push("bank publishes cheque/returned-item figures");
     return bits.length ? " Bank comparison: " + bits.join("; ") + "." : "";
-  }
-
-  /** Use the stricter of CBN cap and a captured bank-published cap. A bank's
-   *  tariff can promise a lower price than CBN permits, but a bank page cannot
-   *  raise the legal ceiling above CBN. */
-  function stricterCap(cbnCap, bankCap) {
-    if (bankCap === null || bankCap === undefined || isNaN(bankCap)) return { cap: cbnCap, used: "cbn" };
-    return bankCap < cbnCap ? { cap: bankCap, used: "bank" } : { cap: cbnCap, used: "cbn", bankHigher: bankCap > cbnCap + TOL, bankCap: bankCap };
   }
 
   function profileEftCapEx(profile, amount, date, hasSeparateVat, rate) {
@@ -234,6 +226,7 @@
     });
 
     return {
+      rulesVersion: RULES.metadata.version,
       findings: findings,
       aggregates: aggregates,
       summary: {
@@ -334,12 +327,6 @@
 
       /* ---------- cards ---------- */
       case "card_maintenance": {
-        if (t.date && t.date >= RULES.cards.maintenanceAbolishedFrom) {
-          return mkFinding(t, "violation", 0,
-            "Naira card maintenance fees were ABOLISHED by the CBN Guide to Charges 2026, effective 1 May 2026. Any card maintenance charge from that date is not permitted on any account type and is fully refundable.",
-            RULES.cards.citationMaintAbolished,
-            "Permitted from 1 May 2026: ₦0.00 • Charged: " + fmtN(t.debit) + " • Refund due: " + fmtN(t.debit));
-        }
         if (ctx.accountType !== "savings") {
           return mkFinding(t, "violation", 0,
             "Naira card maintenance fees are only permitted on cards linked to SAVINGS accounts. On a " + ctx.accountType + " account this charge is not allowed at all and is fully refundable.",
@@ -368,9 +355,13 @@
           if (bankProfile.publicBankSchedule.cardIssuanceVatInclusiveMax && !t.hasSeparateVat) ciBankCap = bankProfile.publicBankSchedule.cardIssuanceVatInclusiveMax;
           else if (bankProfile.publicBankSchedule.cardIssuanceMax) ciBankCap = capWithVat(bankProfile.publicBankSchedule.cardIssuanceMax, t, rate);
         }
-        var ciChoice = stricterCap(ciCbnCap, ciBankCap);
-        var ciCap = ciChoice.cap;
-        var ciBasis = ciChoice.used === "bank" ? " The selected bank publishes a lower card issuance price, so BSA used that lower customer-facing cap." : (ciChoice.bankHigher ? " The selected bank's captured card price appears higher than the current CBN cap, so BSA used the lower CBN cap." : "");
+        var ciCap = ciCbnCap;
+        var ciBasis = ciBankCap !== null && t.debit > ciBankCap + TOL && ciBankCap < ciCap
+          ? " The selected bank advertises a lower price. Verify that it applies to your card." : "";
+        if (ciBasis && t.debit <= ciCap + TOL) {
+          return mkFinding(t, "advisory", ciCap, "Within the CBN cap." + ciBasis, ciCite,
+            "CBN cap " + fmtN(ciCap) + " • bank-published price " + fmtN(ciBankCap));
+        }
         if (t.debit <= ciCap + TOL) {
           return mkFinding(t, "compliant", ciCap, "Within the one-off card issuance/replacement cap for this date." + ciBasis,
             ciCite, "CBN cap " + fmtN(ciCbnCap) + (ciBankCap !== null ? " • bank-published cap " + fmtN(ciBankCap) : "") + " • allowed " + fmtN(ciCap) + " • charged " + fmtN(t.debit));
@@ -399,7 +390,7 @@
         }
         var feeCapEx;
         var how;
-        var bankCapEx = null, bankCapIncl = null, bankHigherThanCbn = false;
+        var bankCapEx = null, bankCapIncl = null;
         if (linked.transfers.length) {
           var cbnCaps = linked.transfers.map(function (x) { return RULES.eftFeeFor(x.debit, t.date); });
           feeCapEx = Math.max.apply(null, cbnCaps);
@@ -418,12 +409,15 @@
         }
         var cbnCapIncl = capWithVat(feeCapEx, t, rate);
         var bankCapComparable = bankCapIncl !== null && !t.hasSeparateVat ? bankCapIncl : (bankCapEx !== null ? capWithVat(bankCapEx, t, rate) : null);
-        var capChoice = stricterCap(cbnCapIncl, bankCapComparable);
-        var eftCap = capChoice.cap;
-        bankHigherThanCbn = !!capChoice.bankHigher;
-        var basis = capChoice.used === "bank"
-          ? "the selected bank's published tariff is lower than the CBN ceiling, so the lower customer-facing bank price was used"
-          : "the CBN legal ceiling was used" + (bankHigherThanCbn ? "; the bank-published figure appears higher than the current CBN cap, so BSA did not allow the higher bank figure" : "");
+        var eftCap = cbnCapIncl;
+        var basis = "the CBN ceiling was used";
+        if (linked.transfers.length && bankCapComparable !== null && bankCapComparable < eftCap &&
+            t.debit > bankCapComparable + TOL && t.debit <= eftCap + TOL) {
+          return mkFinding(t, "advisory", eftCap,
+            "Within the CBN ceiling. Verify whether the lower bank-published price applies to this transfer.",
+            RULES.eftCitationFor(t.date),
+            "CBN cap " + fmtN(eftCap) + " • bank-published price " + fmtN(bankCapComparable));
+        }
         if (t.debit <= eftCap + TOL) {
           return mkFinding(t, "compliant", eftCap,
             "Within the transfer-fee cap for this date (" + how + "); " + basis + ".",
@@ -467,8 +461,8 @@
         }
         var unitIncl = r2(unit * (1 + rate));
         if (t.debit <= unitIncl + TOL) {
-          return mkFinding(t, "compliant", unitIncl,
-            "Single SMS alert within the cost-recovery benchmark (₦" + unit + "/SMS" + (t.hasSeparateVat ? "" : " incl. VAT allowance") + " for this date).",
+          return mkFinding(t, "advisory", null,
+            "SMS fee within the estimate (₦" + unit + "/SMS" + (t.hasSeparateVat ? "" : " incl. VAT allowance") + " for this date). Ask the bank for the actual cost and number of eligible alerts.",
             RULES.sms.citation, "Benchmark " + fmtN(unitIncl) + " • charged " + fmtN(t.debit));
         }
         var nPlain = t.debit / unit, nIncl = t.debit / unitIncl;
@@ -488,37 +482,31 @@
 
       /* ---------- cash handling (cashless policy) ---------- */
       case "cash_deposit_fee": {
-        var susp = RULES.cashless.depositSuspensions.some(function (w) { return t.date >= w[0] && t.date <= w[1]; });
-        if (susp) {
-          return mkFinding(t, "violation", 0,
-            "Cash deposit processing fees were SUSPENDED by the CBN on this date. The full amount is refundable.",
-            RULES.cashless.citation,
-            "Charged during CBN suspension window • Refund: " + fmtN(t.debit));
+        if (t.date >= RULES.cashless.revisedFrom) {
+          return mkFinding(t, "violation", RULES.cashless.revisedDeposit.max,
+            "The CBN removed fees for excess cash deposits from 1 January 2026.",
+            RULES.cashless.revisedDeposit.citation);
         }
-        var dep = RULES.cashless.deposit[holderClass];
-        var depCredit = nearestCashCredit(t, txns);
-        if (depCredit) {
-          var depAllowed = depCredit.credit > dep.threshold ? r2((depCredit.credit - dep.threshold) * dep.rate) : 0;
-          if (t.debit <= depAllowed + TOL) {
-            return mkFinding(t, "compliant", depAllowed, "Within the cashless-policy processing fee for the " + fmtN(depCredit.credit) + " cash deposit on the same day.",
-              RULES.cashless.citation,
-              "(" + fmtN(depCredit.credit) + " − " + fmtN(dep.threshold) + ") × " + (dep.rate * 100) + "% = " + fmtN(depAllowed));
-          }
-          return mkFinding(t, "violation", depAllowed,
-            "Above the cashless-policy processing fee for the matched same-day cash deposit.",
-            RULES.cashless.citation,
-            "Allowed (" + fmtN(depCredit.credit) + " − " + fmtN(dep.threshold) + ") × " + (dep.rate * 100) + "% = " + fmtN(depAllowed) + " • charged " + fmtN(t.debit));
+        var suspension = RULES.cashless.verifiedDepositSuspension;
+        if (t.date >= RULES.dateOf(suspension.effectiveFrom) && t.date <= RULES.dateOf(suspension.through)) {
+          return mkFinding(t, "violation", suspension.max,
+            "The CBN suspended cash deposit processing fees at the time of this charge.", suspension.citation);
         }
         return mkFinding(t, "review", null,
-          "Cash deposit processing fee found, but no same-day cash deposit above " + fmtN(dep.threshold) + " could be matched on the statement. If you made no such deposit, this fee has no basis — query it.",
+          "Confirm the historical cash-deposit rules, any suspension, and the transactions behind this fee.",
           RULES.cashless.citation);
       }
 
       case "cash_withdrawal_fee": {
-        var wd = RULES.cashless.withdrawal[holderClass];
+        if (t.date >= RULES.cashless.revisedFrom) {
+          var policy = RULES.cashless.revisedWithdrawal;
+          var limit = policy[holderClass];
+          return mkFinding(t, "review", null,
+            "Confirm weekly cash withdrawals across all channels and any exemption. The fee is " +
+            (limit.rate * 100) + "% of the amount above " + fmtN(limit.threshold) + " for this customer type.", policy.citation);
+        }
         return mkFinding(t, "review", null,
-          "Cash withdrawal processing fee detected. Lawful only on over-the-counter cash withdrawals above " + fmtN(wd.threshold) + " (" + (wd.rate * 100) + "% of the excess for " + holderClass + " accounts). Verify the withdrawal it relates to.",
-          RULES.cashless.citation);
+          "Check the historical cash-withdrawal threshold and any applicable exemption.", RULES.cashless.citation);
       }
 
       /* ---------- fixed-cap single charges ---------- */
@@ -546,8 +534,10 @@
           fc.citation, "Cap " + fmtN(fcCap) + " • charged " + fmtN(t.debit) + " • excess " + fmtN(r2(t.debit - fcCap)));
       }
 
-      case "cheque_book": return evalLeafBook(t, rate, "cheque_book");
-      case "nonclearing_slip": return evalLeafBook(t, rate, "nonclearing_slip");
+      case "cheque_book": return mkFinding(t, "advisory", null,
+        "Cheque books are charged at cost recovery. Ask the bank for its actual cost.", RULES.advisoryTypes.cheque_book.citation);
+      case "nonclearing_slip": return mkFinding(t, "review", null,
+        "A fixed CBN cap for this specific booklet was not verified.", RULES.advisoryTypes.nonclearing_slip.citation);
       case "bank_draft": return evalBankDraft(t, ctx, rate);
 
       /* ---------- advisory (cost-recovery / negotiable) types ---------- */
@@ -573,34 +563,14 @@
     }
   }
 
-  /* ---------------- cheque books / non-clearing slips ---------------- */
-  function evalLeafBook(t, rate, kind) {
-    var n = PATTERNS.norm(t.narration);
-    var capKey;
-    if (/\b50\b/.test(n)) capKey = kind === "cheque_book" ? "cheque_book_50" : "nonclearing_slip_50";
-    else if (/\b100\b/.test(n)) capKey = kind === "cheque_book" ? "cheque_book_100" : "nonclearing_slip_100";
-    else capKey = kind === "cheque_book" ? "cheque_book_100" : "nonclearing_slip_100"; // most generous cap when leaves are not visible
-    var fc = RULES.fixedCaps[capKey];
-    var cap = fc.vat ? capWithVat(fc.max, t, rate) : fc.max;
-    var label = kind === "cheque_book" ? "cheque book" : "non-clearing withdrawal slip booklet";
-    if (t.debit <= cap + TOL) {
-      return mkFinding(t, "compliant", cap,
-        "Within the uploaded CBN guide cap for this " + label + " (" + fc.perUnit + ")." + (capKey.slice(-3) === "100" && !/\b100\b/.test(n) ? " Leaf count was not visible, so the most generous 100-leaf cap was used." : ""),
-        fc.citation, "Cap " + fmtN(cap) + " • charged " + fmtN(t.debit));
-    }
-    return mkFinding(t, "violation", cap,
-      "Above the uploaded CBN guide cap for this " + label + ".",
-      fc.citation, "Cap " + fmtN(cap) + " • charged " + fmtN(t.debit) + " • excess " + fmtN(r2(t.debit - cap)));
-  }
-
   function evalBankDraft(t, ctx, rate) {
     var n = PATTERNS.norm(t.narration);
-    if (/NON[-\s]?CUSTOMER/.test(n)) {
+    if (/NON[-\s]?CUSTOMER/.test(n) || !["current", "savings"].includes(ctx.accountType)) {
       return mkFinding(t, "advisory", null,
-        "Non-customer bank draft fee is ₦550 + 0.1% of draft value. The statement does not reveal the draft value, so confirm the value before disputing.",
+        "Confirm the account type and draft value with the bank before applying the customer or non-customer rule.",
         RULES.advisoryTypes.bank_draft.citation);
     }
-    var base = ctx.accountType === "savings" ? 550 : 350;
+    var base = RULES.bankDraft[ctx.accountType];
     var cap = capWithVat(base, t, rate);
     if (t.debit <= cap + TOL) {
       return mkFinding(t, "compliant", cap,
@@ -798,13 +768,6 @@
   }
 
   /** Largest same-day credit (candidate cash deposit). */
-  function nearestCashCredit(fee, txns) {
-    var best = null;
-    txns.forEach(function (x) {
-      if (x.credit > 0 && sameDay(x.date, fee.date) && (!best || x.credit > best.credit)) best = x;
-    });
-    return best;
-  }
 
   /* =====================================================================
    * AGGREGATE CROSS-CHECKS
@@ -848,15 +811,6 @@
       var cap = r2(turnover * perMille / 1000);
       var capFormula = "₦" + perMille + "/mille";
 
-      if (perMille === 0) {
-        out.push({
-          id: "camf-" + mk, title: "CAMF charged after abolition — " + mk,
-          verdict: "violation", excess: chargedEx,
-          detail: "CAMF is abolished from 1 Jan 2027 under the CBN Guide to Charges 2026. The " + fmtN(chargedEx) + " (ex-VAT) charged in " + mk + " is not permitted at all and is fully refundable.",
-          citation: camfCite, txns: monthCamf.map(function (t) { return t.index; })
-        });
-        return;
-      }
       if (!covered) {
         out.push({
           id: "camf-" + mk, title: "CAMF check — " + mk + " (incomplete month)",

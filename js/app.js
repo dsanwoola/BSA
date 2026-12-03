@@ -6,7 +6,7 @@
 (function () {
   "use strict";
 
-  var APP_BUILD = 96; // shown in the header so stale cached code is obvious
+  var APP_BUILD = 97; // shown in the header so stale cached code is obvious
   window.BSA_BUILD = APP_BUILD;
   var ANALYTICS = window.BSA_ANALYTICS || { track: function () {}, flush: function () {}, fileType: function () { return "unknown"; } };
 
@@ -401,6 +401,9 @@
       $("#report-read-status").className = "scan-status ok";
       $("#integrity-banner").className = "integrity ok";
       $("#integrity-banner").innerHTML = "<strong>Saved audit copy:</strong> the paid findings and cross-checks were restored from this browser. Re-scan the original statement only if you need the complete transaction ledger or want to change classifications.";
+      if (state.audit.rulesVersion !== RULES.metadata.version) {
+        $("#integrity-banner").innerHTML += " This saved report may use older charge rules. Re-scan the same statement to check the latest CBN rules using your existing receipt.";
+      }
       $("#report-read-details").open = false;
       $all(".tab-btn").forEach(function (tab) { tab.classList.toggle("on", tab.getAttribute("data-tab") === "findings"); });
       $("#pane-findings").style.display = "";
