@@ -794,7 +794,7 @@
   }
 
   function renderCbnSources(publications) {
-    return '<details class="info-disclosure"><summary>Official CBN sources</summary><ul>' +
+    return '<details class="info-disclosure"><summary>Official regulatory sources</summary><ul>' +
       Object.values(publications).map(function (source) {
         return '<li><a href="' + esc(source.url) + '" target="_blank" rel="noopener noreferrer">' +
           esc(source.title) + '</a> (' + esc(source.reference) + '; effective ' + esc(source.effectiveFrom) + ')</li>';

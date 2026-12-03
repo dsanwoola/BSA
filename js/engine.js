@@ -160,8 +160,10 @@
 
     var minDate = null, maxDate = null;
     txns.forEach(function (t) {
-      if (!minDate || t.date < minDate) minDate = t.date;
-      if (!maxDate || t.date > maxDate) maxDate = t.date;
+      if (Number.isFinite(t.date?.getTime?.())) {
+        if (!minDate || t.date < minDate) minDate = t.date;
+        if (!maxDate || t.date > maxDate) maxDate = t.date;
+      }
       // precompute context markers once — the linkage helpers below would
       // otherwise re-run these regexes millions of times on big statements
       if (t.debit > 0 && !t.chargeType) {
@@ -176,10 +178,11 @@
     /* ---- 2. pair VAT lines with their parent fee ---- */
     var charges = txns.filter(function (t) { return t.chargeType && t.debit > 0; });
     charges.filter(function (t) { return t.chargeType === "vat"; }).forEach(function (v) {
+      if (!Number.isFinite(v.date?.getTime?.())) return;
       var rate = RULES.vatRate(v.date);
       var best = null, bestDist = Infinity;
       charges.forEach(function (f) {
-        if (f === v || f.chargeType === "vat") return;
+        if (f === v || f.chargeType === "vat" || !Number.isFinite(f.date?.getTime?.())) return;
         if (daysBetween(f.date, v.date) > 1.01) return;
         if (Math.abs(r2(f.debit * rate) - v.debit) > 0.06) return;
         var dist = Math.abs(f.index - v.index) + (f.hasSeparateVat ? 1000 : 0);
@@ -191,9 +194,9 @@
     /* ---- 3. evaluate each charge ---- */
     var findings = [];
     charges.forEach(function (t) {
-      if (t.date < RULES.coverageStart) {
+      if (!Number.isFinite(t.date?.getTime?.()) || t.date < RULES.coverageStart) {
         findings.push(mkFinding(t, "review", null,
-          "This transaction predates 1 January 2020, the start of the current CBN Guide to Charges. It must be checked against the 2017 Guide manually.",
+          "The transaction date is missing, invalid, or earlier than the verified CBN register. Confirm the date and applicable regulation.",
           "CBN Guide to Charges 2020 — effective date"));
         return;
       }
@@ -285,20 +288,25 @@
       /* ---------- levy (EMTL / stamp duty) ---------- */
       case "levy": {
         var regime = RULES.levy.regime(t.date);
-        if (ctx.salaryAccount) {
-          return mkFinding(t, "violation", 0,
-            "You marked this as a salary account. Salary accounts/salary payments are exempt from the ₦50 " + regime.name + ", so this charge is refundable.",
-            regime.citation,
-            "Exempt account • Charged: " + fmtN(t.debit));
+        if (ctx.salaryAccount || !/\bEMTL\b|ELECTRONIC MONEY TRANSFER LEVY|ELECTRONIC TRANSFER STAMP DUTY/.test(PATTERNS.norm(t.narration))) {
+          return mkFinding(t, "review", null,
+            "Confirm which transfer this duty relates to. An account used for salary can also have taxable transfers, and a generic stamp duty narration may refer to another instrument.",
+            regime.citation);
+        }
+        if (regime.trigger === "debit" && /\bEMTL\b|ELECTRONIC MONEY TRANSFER LEVY/.test(PATTERNS.norm(t.narration))) {
+          return mkFinding(t, "review", null,
+            "This line uses older levy wording. Confirm the transfer date and instrument before applying the current stamp duty rule.", regime.citation);
         }
         var units = Math.round(t.debit / RULES.levy.amount);
         if (units >= 1 && Math.abs(t.debit - units * RULES.levy.amount) <= TOL) {
           var note = units === 1
-            ? "Flat ₦50 levy — correct rate. (The cross-check below verifies the bank did not charge the levy more times than you had qualifying transfers of ₦10,000+.)"
-            : "This looks like a batched levy for " + units + " transfers (" + units + " × ₦50). The cross-check below verifies the count against your qualifying transfers.";
-          return mkFinding(t, "compliant", t.debit, note, regime.citation,
+            ? "The line matches the ₦50 rate. Confirm the related transfer and any exemption."
+            : "This looks like a batched levy for " + units + " transfers (" + units + " × ₦50). Compare this count with the transactions and any exemptions.";
+          return mkFinding(t, "advisory", null, note, regime.citation,
             units + " × ₦50 = " + fmtN(units * 50) + ". No VAT applies to this levy.");
         }
+        if (t.debit < RULES.levy.amount) return mkFinding(t, "review", null,
+          "This amount is below the usual flat duty. Confirm what the bank charged it for.", regime.citation);
         var allowedLevy = Math.max(1, Math.floor(t.debit / RULES.levy.amount)) * RULES.levy.amount;
         return mkFinding(t, "violation", allowedLevy,
           "The " + regime.name + " is a FLAT ₦50 per qualifying transfer — never a percentage, and VAT does not apply to it. " + fmtN(t.debit) + " is not a valid multiple of ₦50.",
@@ -451,7 +459,7 @@
       }
 
       /* ---------- ATM ---------- */
-      case "atm_fee": return evalAtm(t, txns, rate, bankProfile);
+      case "atm_fee": return evalAtm(t, txns, rate);
 
       /* ---------- SMS ---------- */
       case "sms_alert": {
@@ -482,15 +490,13 @@
 
       /* ---------- cash handling (cashless policy) ---------- */
       case "cash_deposit_fee": {
-        if (t.date >= RULES.cashless.revisedFrom) {
-          return mkFinding(t, "violation", RULES.cashless.revisedDeposit.max,
-            "The CBN removed fees for excess cash deposits from 1 January 2026.",
-            RULES.cashless.revisedDeposit.citation);
-        }
-        var suspension = RULES.cashless.verifiedDepositSuspension;
-        if (t.date >= RULES.dateOf(suspension.effectiveFrom) && t.date <= RULES.dateOf(suspension.through)) {
-          return mkFinding(t, "violation", suspension.max,
-            "The CBN suspended cash deposit processing fees at the time of this charge.", suspension.citation);
+        var depositRule = RULES.applicableRule(t.date, ["excess_cash_deposit", "cash_deposit_suspension"]);
+        if (depositRule) {
+          return mkFinding(t, "violation", depositRule.max,
+            depositRule.publication === "cash2026"
+              ? "The CBN removed fees for excess cash deposits from 1 January 2026."
+              : "The CBN suspended cash deposit processing fees at the time of this charge.",
+            depositRule.citation);
         }
         return mkFinding(t, "review", null,
           "Confirm the historical cash-deposit rules, any suspension, and the transactions behind this fee.",
@@ -498,8 +504,8 @@
       }
 
       case "cash_withdrawal_fee": {
-        if (t.date >= RULES.cashless.revisedFrom) {
-          var policy = RULES.cashless.revisedWithdrawal;
+        var policy = RULES.applicableRule(t.date, ["excess_cash_withdrawal"]);
+        if (policy) {
           var limit = policy[holderClass];
           return mkFinding(t, "review", null,
             "Confirm weekly cash withdrawals across all channels and any exemption. The fee is " +
@@ -520,15 +526,9 @@
             "Cap " + fmtN(fcCap) + " • charged " + fmtN(t.debit));
         }
         if (fc.perUnit) {
-          var unitsIncl = t.debit / r2(fc.max * (1 + rate)), unitsEx = t.debit / fc.max;
-          var n = null, b = null;
-          if (Math.abs(unitsEx - Math.round(unitsEx)) < 0.002 && Math.round(unitsEx) <= 5000) { n = Math.round(unitsEx); b = fc.max; }
-          else if (Math.abs(unitsIncl - Math.round(unitsIncl)) < 0.002 && Math.round(unitsIncl) <= 5000) { n = Math.round(unitsIncl); b = r2(fc.max * (1 + rate)); }
-          if (n) {
-            return mkFinding(t, "advisory", null,
-              "Charge equals " + n + " × " + fmtN(b) + " (the cap is per " + fc.perUnit + "). Verify the count of " + fc.perUnit + "s is genuine — if fewer, the difference is refundable.",
-              fc.citation, fmtN(t.debit) + " ÷ " + fmtN(b) + " = " + n + " " + fc.perUnit + "(s)");
-          }
+          return mkFinding(t, "review", null,
+            "The CBN cap applies per " + fc.perUnit + ". Confirm how many units this line covers before claiming an excess.",
+            fc.citation, "One unit: " + fmtN(fcCap) + " • charged " + fmtN(t.debit));
         }
         return mkFinding(t, "violation", fcCap, "Above the CBN cap for this charge.",
           fc.citation, "Cap " + fmtN(fcCap) + " • charged " + fmtN(t.debit) + " • excess " + fmtN(r2(t.debit - fcCap)));
@@ -583,61 +583,45 @@
   }
 
   /* ---------------- ATM evaluator ---------------- */
-  function evalAtm(t, txns, rate, bankProfile) {
+  function evalAtm(t, txns, rate) {
     var regime = RULES.atm.regime(t.date);
-
-    if (regime.era === "pre2025") {
-      var atmCap = capWithVat(regime.notOnUsFee, t, rate);
-      if (t.debit <= atmCap + TOL) {
-        return mkFinding(t, "compliant", atmCap,
-          "Within the ₦35 not-on-us ATM fee in force before 1 March 2025. The cross-check below verifies your first 3 monthly withdrawals at other banks' ATMs were free.",
-          regime.citation, "Cap " + fmtN(atmCap) + " • charged " + fmtN(t.debit));
-      }
-      return mkFinding(t, "violation", atmCap, "Above the ₦35 not-on-us ATM fee in force before 1 March 2025.",
-        regime.citation, "Cap " + fmtN(atmCap) + " • charged " + fmtN(t.debit) + " • excess " + fmtN(r2(t.debit - atmCap)));
+    var narration = PATTERNS.norm(t.narration);
+    var withdrawal = linkedAtmWithdrawal(t, txns);
+    var evidence = narration + " " + PATTERNS.norm(withdrawal?.narration);
+    if (/\b(INTERNATIONAL|FOREIGN|OVERSEAS|FX|USD|GBP|EUR)\b/.test(evidence)) {
+      return mkFinding(t, "review", null, "International ATM withdrawals use cost recovery. Confirm the acquirer's actual fee.", regime.citation);
     }
 
-    // post-2025 regime: ₦100/₦20,000 on-site; ₦100+max ₦500 surcharge off-site
-    var wdl = nearestAtmWithdrawal(t, txns);
-    var onsitePer = capWithVat(regime.onSitePer20k, t, rate);     // 107.50
-    var offsitePer = capWithVat(regime.offSiteMaxPer20k, t, rate); // 645.00
-    if (bankProfile && bankProfile.publicBankSchedule) {
-      var bs = bankProfile.publicBankSchedule;
-      if (bs.atmOnsiteVatInclusivePer20k) onsitePer = Math.min(onsitePer, bs.atmOnsiteVatInclusivePer20k);
-      else if (bs.atmOnsitePer20k) onsitePer = Math.min(onsitePer, capWithVat(bs.atmOnsitePer20k, t, rate));
-      if (bs.atmOffsiteVatInclusivePer20k) offsitePer = Math.min(offsitePer, bs.atmOffsiteVatInclusivePer20k);
-      else if (bs.atmOffsitePer20k) offsitePer = Math.min(offsitePer, capWithVat(bs.atmOffsitePer20k, t, rate));
+    var domestic = /\b(DOMESTIC|LOCAL ATM|NIGERIA)\b/.test(evidence);
+    var otherBank = /\b(NOT[- ]ON[- ]US|REMOTE[- ]ON[- ]US|OTHER BANK)\b/.test(evidence);
+    var ownBank = !otherBank && /\b(OWN[- ]BANK|ON[- ]US)\b/.test(evidence);
+    if (!domestic || (!ownBank && !otherBank) || (!withdrawal && !/\b(WD|CWDL|WITHDRAWAL)\b/.test(narration))) {
+      return mkFinding(t, "review", null, "Confirm the country, ATM operator and related withdrawal before applying an ATM fee cap.", regime.citation);
     }
-    if (wdl) {
-      var chunks = Math.max(1, Math.ceil(wdl.debit / regime.chunk));
-      var offCap = r2(offsitePer * chunks);
-      var onCap = r2(onsitePer * chunks);
-      if (t.debit <= onCap + TOL) {
-        return mkFinding(t, "compliant", onCap,
-          "Within the branch-ATM fee for the matched " + fmtN(wdl.debit) + " withdrawal (" + chunks + " × ₦20,000 block" + (chunks > 1 ? "s" : "") + ").",
-          regime.citation, chunks + " × " + fmtN(onsitePer) + " = " + fmtN(onCap) + " • charged " + fmtN(t.debit));
+    var cap = regime.onUs;
+    if (!ownBank && regime.era === "pre2025") {
+      cap = capWithVat(regime.notOnUsFee, t, rate);
+    } else if (!ownBank) {
+      if (!withdrawal || RULES.atm.regime(withdrawal.date) !== regime) {
+        return mkFinding(t, "review", null, "Confirm the withdrawal amount, transaction date and ATM location before applying the revised fee.", regime.citation);
       }
-      if (t.debit <= offCap + TOL) {
-        return mkFinding(t, "compliant", offCap,
-          "Above the branch-ATM rate but within the OFF-SITE ATM ceiling (₦100 + max ₦500 surcharge per ₦20,000). Lawful only if the machine was an off-site ATM (mall, fuel station, kiosk).",
-          regime.citation, chunks + " × " + fmtN(offsitePer) + " = " + fmtN(offCap) + " • charged " + fmtN(t.debit));
+      var chunks = Math.ceil(withdrawal.debit / regime.chunk);
+      var branch = /\b(ON[- ]SITE|BRANCH ATM)\b/.test(evidence) && !/\bOFF[- ]SITE\b/.test(evidence);
+      cap = r2(chunks * capWithVat(branch ? regime.onSitePer20k : regime.offSiteMaxPer20k, t, rate));
+    }
+    if (t.debit > cap + TOL) {
+      var operations = RULES.applicableRule(t.date, ["atm_operations"]);
+      if (operations) {
+        return mkFinding(t, "review", cap,
+          "This exceeds the 2025 fee benchmark. The later operating guidelines refer broadly to superseding earlier ATM rules and do not list replacement caps. Confirm the applicable fee and its disclosure with the bank.",
+          regime.citation + "; " + operations.citation,
+          "Benchmark " + fmtN(cap) + " • charged " + fmtN(t.debit));
       }
-      return mkFinding(t, "violation", offCap,
-        "Above even the off-site ATM ceiling for the matched " + fmtN(wdl.debit) + " withdrawal.",
-        regime.citation, "Max " + chunks + " × " + fmtN(offsitePer) + " = " + fmtN(offCap) + " • charged " + fmtN(t.debit) + " • excess " + fmtN(r2(t.debit - offCap)));
+      return mkFinding(t, "violation", cap, "Above the verified domestic ATM fee ceiling for this transaction.", regime.citation,
+        "Ceiling " + fmtN(cap) + " • charged " + fmtN(t.debit));
     }
-    if (t.debit <= onsitePer + TOL) {
-      return mkFinding(t, "compliant", onsitePer,
-        "Within the ₦100 (+VAT) per-₦20,000 fee for using another bank's branch ATM (own-bank ATMs must be free).",
-        regime.citation, "Cap " + fmtN(onsitePer) + " • charged " + fmtN(t.debit));
-    }
-    if (t.debit <= offsitePer + TOL) {
-      return mkFinding(t, "compliant", offsitePer,
-        "Within the off-site ATM ceiling (₦100 + max ₦500 surcharge, +VAT). Lawful only at off-site machines, and your own bank's ATMs must always be free.",
-        regime.citation, "Off-site ceiling " + fmtN(offsitePer) + " • charged " + fmtN(t.debit));
-    }
-    return mkFinding(t, "review", null,
-      "ATM fee of " + fmtN(t.debit) + " exceeds the ceiling for a single ₦20,000 block (" + fmtN(offsitePer) + ") and no matching ATM withdrawal was found on the statement to justify multiple blocks. Verify the withdrawal amount with the bank.",
+    return mkFinding(t, "advisory", cap,
+      "Within the maximum used for this check. Confirm any free-withdrawal allowance or applicable off-site surcharge.",
       regime.citation);
   }
 
@@ -755,19 +739,15 @@
     return !interbankRails;
   }
 
-  /** Nearest ATM cash withdrawal within 1 day. */
-  function nearestAtmWithdrawal(fee, txns) {
-    var best = null, bestDist = Infinity;
-    txns.forEach(function (x) {
-      if (!x._isAtmWd || x === fee) return;
-      if (daysBetween(x.date, fee.date) > 1.01) return;
-      var dist = Math.abs(x.index - fee.index);
-      if (dist < bestDist) { bestDist = dist; best = x; }
+  function linkedAtmWithdrawal(fee, txns) {
+    var reference = String(fee.reference || fee.ref || "").trim();
+    if (reference.length < 6) return null;
+    var matches = txns.filter(function (t) {
+      return t._isAtmWd && Number.isFinite(t.date?.getTime?.()) && daysBetween(t.date, fee.date) <= 1.01 &&
+        String(t.reference || t.ref || "").trim() === reference;
     });
-    return best;
+    return matches.length === 1 ? matches[0] : null;
   }
-
-  /** Largest same-day credit (candidate cash deposit). */
 
   /* =====================================================================
    * AGGREGATE CROSS-CHECKS
@@ -777,7 +757,7 @@
    *  debit turnover and compare with what was charged. */
   function aggCamf(txns, findings, ctx, minDate, maxDate, out) {
     if (ctx.accountType !== "current") return;
-    var camfTxns = txns.filter(function (t) { return t.chargeType === "camf"; });
+    var camfTxns = txns.filter(function (t) { return t.chargeType === "camf" && Number.isFinite(t.date?.getTime?.()) && t.date >= RULES.coverageStart; });
     if (!camfTxns.length) return;
 
     var byMonth = {};
@@ -801,7 +781,7 @@
       // excluding deterministically identified own-account same-bank transfers.
       var turnover = 0, ownSameBankTurnover = 0;
       txns.forEach(function (x) {
-        if (x.debit > 0 && !x.chargeType && monthKey(x.date) === mk) {
+        if (x.debit > 0 && !x.chargeType && Number.isFinite(x.date?.getTime?.()) && monthKey(x.date) === mk) {
           if (isOwnAccountSameBankTransfer(x)) ownSameBankTurnover = r2(ownSameBankTurnover + x.debit);
           else turnover = r2(turnover + x.debit);
         }
@@ -842,11 +822,11 @@
 
   /** Levy (EMTL/stamp duty) total vs count of qualifying transfers. */
   function aggLevy(txns, findings, ctx, out) {
-    if (ctx.salaryAccount) return; // already flagged per-charge
+    if (ctx.salaryAccount) return; // exemptions require inspecting the underlying payment
     var levyTxns = txns.filter(function (t) {
       if (t.chargeType !== "levy") return false;
       var f = findings.find(function (x) { return x.txnIndex === t.index; });
-      return f && f.verdict !== "violation"; // per-charge violations counted already
+      return f && f.verdict === "advisory";
     });
     if (!levyTxns.length) return;
 
@@ -860,15 +840,15 @@
       var maxLawful = qualifying * RULES.levy.amount;
       if (total > maxLawful + TOL) {
         out.push({
-          id: "levy-" + label, title: "Levy over-collection (" + label + ")",
-          verdict: "violation", excess: r2(total - maxLawful),
-          detail: "The statement shows " + qualifying + " qualifying transaction(s) of ₦10,000+ in this period (counted generously — every one of them was assumed levy-eligible, though own-account transfers are exempt). Maximum lawful levy: " + qualifying + " × ₦50 = " + fmtN(maxLawful) + ". Total levy debited: " + fmtN(total) + ". Over-collection: " + fmtN(r2(total - maxLawful)) + ".",
+          id: "levy-" + label, title: "Levy count needs verification (" + label + ")",
+          verdict: "review", excess: 0,
+          detail: "The statement shows " + qualifying + " qualifying transaction(s) of ₦10,000+ in this period (counted generously — every one of them was assumed levy-eligible, though own-account transfers are exempt). Maximum lawful levy: " + qualifying + " × ₦50 = " + fmtN(maxLawful) + ". Total levy debited: " + fmtN(total) + ". Difference: " + fmtN(r2(total - maxLawful)) + ". Confirm which transfers the bank linked to these fees before claiming a refund.",
           citation: citation, txns: group.map(function (t) { return t.index; })
         });
       } else {
         out.push({
-          id: "levy-" + label, title: "Levy count verified (" + label + ")",
-          verdict: "compliant", excess: 0,
+          id: "levy-" + label, title: "Levy count comparison (" + label + ")",
+          verdict: "advisory", excess: 0,
           detail: "Total levy debited " + fmtN(total) + " ≤ " + qualifying + " qualifying transaction(s) × ₦50 = " + fmtN(maxLawful) + ".",
           citation: citation, txns: group.map(function (t) { return t.index; })
         });
@@ -891,7 +871,7 @@
   /** Pre-March-2025: first 3 not-on-us ATM withdrawals each month are free. */
   function aggAtmFreeRule(txns, findings, minDate, maxDate, out) {
     var fees = txns.filter(function (t) {
-      return t.chargeType === "atm_fee" && t.date < RULES.dateOf("2025-03-01") && t.date >= RULES.coverageStart;
+      return t.chargeType === "atm_fee" && RULES.atm.regime(t.date)?.era === "pre2025";
     });
     if (!fees.length) return;
     var byMonth = {};
@@ -902,26 +882,22 @@
       if (!monthFullyCovered(minDate, maxDate, y, m0)) return;
       var monthFees = byMonth[mk];
       var withdrawals = txns.filter(function (x) {
-        return x._isAtmWd && monthKey(x.date) === mk;
+        return x._isAtmWd && Number.isFinite(x.date?.getTime?.()) && monthKey(x.date) === mk;
       }).length;
       if (withdrawals === 0) return; // cannot verify the rule without seeing withdrawals
       var chargeable = Math.max(0, withdrawals - 3);
       if (monthFees.length > chargeable) {
-        var extra = monthFees.length - chargeable;
-        var refund = monthFees
-          .slice(0, extra)
-          .reduce(function (s, t) { return r2(s + t.debit); }, 0);
         out.push({
-          id: "atm3-" + mk, title: "ATM 3-free-withdrawals rule breached — " + mk,
-          verdict: "violation", excess: refund,
-          detail: "Before 1 March 2025, the first 3 withdrawals at other banks' ATMs each month were FREE. In " + mk + " the statement shows " + withdrawals + " ATM withdrawal(s), so at most " + chargeable + " fee(s) were lawful — but " + monthFees.length + " ATM fee(s) were charged. " + extra + " fee(s) totalling " + fmtN(refund) + " are refundable.",
-          citation: RULES.atm.regime(RULES.dateOf("2024-06-01")).citation,
+          id: "atm3-" + mk, title: "ATM free withdrawals need review — " + mk,
+          verdict: "review", excess: 0,
+          detail: "The statement shows more fee lines than the estimated allowance. Verify the domestic other-bank withdrawals, transaction dates and fee references with the bank.",
+          citation: RULES.atm.regime(monthFees[0].date).citation,
           txns: monthFees.map(function (t) { return t.index; })
         });
       } else {
         out.push({
-          id: "atm3-" + mk, title: "ATM monthly fee count verified — " + mk,
-          verdict: "compliant", excess: 0,
+          id: "atm3-" + mk, title: "ATM monthly fee count comparison — " + mk,
+          verdict: "advisory", excess: 0,
           detail: withdrawals + " ATM withdrawal(s) and " + monthFees.length + " fee(s) in " + mk + " — consistent with 3 free not-on-us withdrawals.",
           citation: RULES.atm.regime(RULES.dateOf("2024-06-01")).citation,
           txns: monthFees.map(function (t) { return t.index; })
@@ -934,17 +910,15 @@
   function aggCardMaintQuarter(txns, findings, ctx, out) {
     if (ctx.accountType !== "savings") return; // non-savings already violations per-charge
     var byQ = {};
-    txns.filter(function (t) { return t.chargeType === "card_maintenance"; })
+    txns.filter(function (t) { return t.chargeType === "card_maintenance" && t.date >= RULES.coverageStart; })
       .forEach(function (t) { (byQ[quarterKey(t.date)] = byQ[quarterKey(t.date)] || []).push(t); });
     Object.keys(byQ).sort().forEach(function (qk) {
       var list = byQ[qk];
       if (list.length > 1) {
-        var extras = list.slice(1);
-        var refund = extras.reduce(function (s, t) { return r2(s + t.debit); }, 0);
         out.push({
-          id: "cardq-" + qk, title: "Card maintenance charged " + list.length + "× in " + qk,
-          verdict: "violation", excess: refund,
-          detail: "Naira card maintenance may be charged at most ONCE per quarter (max ₦50). It appears " + list.length + " times in " + qk + " — the extra " + extras.length + " charge(s) totalling " + fmtN(refund) + " are refundable.",
+          id: "cardq-" + qk, title: "Card maintenance charges to compare — " + qk,
+          verdict: "review", excess: 0,
+          detail: "Multiple fees posted in the same calendar quarter. Confirm the card identifier and billed quarter for each line before claiming a duplicate.",
           citation: RULES.cards.citationMaint,
           txns: list.map(function (t) { return t.index; })
         });

@@ -765,8 +765,9 @@
       }
       var narrCol = map.narration !== undefined ? map.narration : map.reference;
       var narration = narrCol !== undefined ? String(row[narrCol] == null ? "" : row[narrCol]).trim() : "";
-      if (map.reference !== undefined && map.reference !== narrCol) {
-        var ref = String(row[map.reference] == null ? "" : row[map.reference]).trim();
+      var ref = map.reference !== undefined && map.reference !== narrCol
+        ? String(row[map.reference] == null ? "" : row[map.reference]).trim() : "";
+      if (ref) {
         if (ref && ref !== narration) narration = narration ? narration + " | " + ref : ref;
       }
       // page footers fuse into rows that straddle a page break
@@ -843,7 +844,7 @@
       }
 
       lastTxn = {
-        index: txns.length, date: date, rawDateText: rawDateText, narration: narration,
+        index: txns.length, date: date, rawDateText: rawDateText, narration: narration, reference: ref,
         debit: debit, credit: credit, balance: balance,
         sourceRow: r + 1, sourcePage: sourcePage
       };

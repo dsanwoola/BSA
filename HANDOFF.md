@@ -603,6 +603,13 @@ against the CBN. For historical cash charges outside the verified date
 ranges, check the circular in force at the time. Saved reports retain their
 original findings and can be checked again with the same statement and receipt.
 
+Build 98 checks the applicable ATM and cash deposit rules against each
+transaction date. ATM overages after the March 2026 operating guidelines are
+review items because those guidelines broadly supersede prior ATM rules
+without specifying new prices. International ATM fees, unlinked stamp duty,
+possible duplicate card fees, and per-unit charges without a unit count need
+supporting evidence before they contribute to a refund amount.
+
 ## AgentMail payment confirmations
 
 The `paymentConfirmation` function watches the default Firestore database in

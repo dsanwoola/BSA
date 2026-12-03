@@ -17,10 +17,11 @@
 
   var RULES = {
     publications: catalog.publications,
+    applicableRule: catalog.activeOn,
 
     metadata: {
-      version: "2026.12",
-      lastReviewed: "3 December 2026",
+      version: "2026.12.1",
+      lastReviewed: "4 December 2026",
       reviewCadence: "Quarterly, or immediately after any CBN/Nigerian tax circular affecting bank charges",
       sources: [
         "CBN Guide to Charges by Banks, Other Financial and Non-Bank Financial Institutions (effective 1 Jan 2020)",
@@ -68,7 +69,7 @@
         }
         return {
           name: "Stamp Duty on Electronic Transfers",
-          citation: "Nigeria Tax Act 2025 (eff. 1 Jan 2026) — ₦50 borne by the SENDER on transfers of ₦10,000 and above; own-account and salary transfers exempt",
+          citation: fees.electronic_stamp_duty.citation,
           trigger: "debit"
         };
       }
@@ -111,9 +112,7 @@
     /* ---------------- ATM ---------------- */
     atm: {
       regime: function (date) {
-        return date < d(fees.atm.effectiveFrom)
-          ? Object.assign({ era: "pre2025" }, fees.atm_legacy)
-          : Object.assign({ era: "post2025" }, fees.atm);
+        return catalog.activeOn(date, ["atm", "atm_legacy"]);
       }
     },
 
