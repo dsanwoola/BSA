@@ -306,9 +306,6 @@ body.landing-mode .stepper { display: none; }
   0% { box-shadow: 0 0 0 0 rgba(46, 229, 157, .38); }
   70%, 100% { box-shadow: 0 0 0 8px rgba(46, 229, 157, 0); }
 }
-.workflow-details { display: none; margin-top: 34px; padding-top: 30px; border-top: 1px solid var(--line); }
-body.workflow-open .workflow-details { display: block; }
-body.workflow-open .audience-section { display: none; }
 body.landing-mode #step-context .panel { padding: 0; background: transparent; border: 0; box-shadow: none; }
 body.landing-mode footer { max-width: 760px; margin-left: auto; margin-right: auto; text-align: center; }
 body.landing-mode .build-badge { display: none; }
@@ -358,7 +355,6 @@ body.landing-mode .build-badge { display: none; }
 }
 .launch-proof-grid strong { display: block; margin-bottom: 4px; }
 .launch-proof-grid span { display: block; color: var(--txt-dim); font-size: 13px; line-height: 1.45; }
-.context-title { padding-top: 4px; }
 
 .launch-pricing {
   margin: 0 0 26px;
@@ -1210,7 +1206,6 @@ summary:focus-visible, button:focus-visible, input:focus-visible, select:focus-v
 .paywall-buy .info-disclosure { margin: 0; }
 .paywall-buy .info-disclosure p + p { padding-top: 10px; }
 .paywall-head .info-disclosure p { padding-bottom: 14px; }
-body.workflow-open #landing-hero { display: none; }
 footer .info-disclosure { text-align: left; }
 @media (min-width: 761px) {
   .scan-actions { grid-template-columns: 1fr 1fr; }
@@ -1426,7 +1421,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   .wrap { padding: 0 14px calc(48px + env(safe-area-inset-bottom)); }
   header.app-head { align-items: center; padding-top: calc(12px + env(safe-area-inset-top)); }
   header.app-head .privacy-pill { display: none; }
-  .workflow-details { margin-top: 0; padding-top: 0; border-top: 0; }
   .theme-toggle { width: 48px; justify-content: center; padding: 0; }
 
   .stepper {
@@ -1508,4 +1502,15 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   max-width: 28rem;
   min-height: 44px;
   margin: 6px 0 10px;
+}
+
+.audit-account { margin-bottom: 14px; }
+.audit-account > summary, .paywall-preview > summary { min-height: 48px; }
+.charge-example { padding: 12px; margin: 12px 0; border: 1px solid var(--line); border-radius: 12px; }
+.charge-example p { margin: 5px 0 0; overflow-wrap: anywhere; }
+.paywall-preview.info-disclosure { margin: 12px 0 16px; border-top: 0; }
+@media (max-width: 600px) {
+  .sum-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sum-refund { grid-column: 1 / -1; }
+  .sum-grid .sum-big { overflow-wrap: anywhere; }
 }

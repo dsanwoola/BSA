@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="Checkam">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=99">
+<link rel="stylesheet" href="css/app.css?v=100">
 <link rel="icon" type="image/png" href="/icons/icon-192.png">
 <script>
   (function () {
@@ -46,14 +46,13 @@
 
   <nav class="stepper" aria-label="Progress">
     <div class="mobile-step-summary" aria-live="polite" aria-atomic="true">
-      <span id="mobile-step-count">Step 1 of 4</span>
-      <strong id="mobile-step-name">Your account</strong>
+      <span id="mobile-step-count">Step 1 of 3</span>
+      <strong id="mobile-step-name">Upload statement</strong>
       <span class="mobile-step-track" aria-hidden="true"><i id="mobile-step-fill"></i></span>
     </div>
-    <span class="step-dot" data-step="step-context"><span class="n">1</span> Your account</span>
-    <span class="step-dot" data-step="step-upload"><span class="n">2</span> Statement</span>
-    <span class="step-dot" data-step="step-mapping"><span class="n">3</span> Verify the read</span>
-    <span class="step-dot" data-step="step-results"><span class="n">4</span> Audit report</span>
+    <span class="step-dot" data-step="step-upload"><span class="n">1</span> Upload statement</span>
+    <span class="step-dot" data-step="step-mapping"><span class="n">2</span> Confirm scan</span>
+    <span class="step-dot" data-step="step-results"><span class="n">3</span> View findings</span>
   </nav>
 
   <main id="main-content" tabindex="-1">
@@ -69,7 +68,7 @@
             <button class="btn btn-primary" id="btn-hero-start" type="button">Check my statement →</button>
             <button class="btn btn-ghost" id="btn-hero-demo" type="button">Try a sample</button>
             <button class="btn btn-ghost" id="btn-install-app" type="button" hidden>Install Checkam</button>
-            <button class="btn btn-ghost" id="btn-saved-reports" type="button" hidden>View paid reports</button>
+            <button class="btn btn-ghost" id="btn-saved-reports" type="button" hidden>Restore paid reports</button>
             <p class="pwa-install-help" id="pwa-install-help" role="status" hidden></p>
           </div>
           <details class="info-disclosure">
@@ -168,64 +167,14 @@
         <button class="btn btn-primary audience-cta" id="btn-audience-start" type="button">Check my statement</button>
       </section>
 
-      <div class="workflow-details" id="workflow-details" aria-hidden="true">
-      <h2 class="context-title" tabindex="-1">Your account</h2>
-      <details class="info-disclosure help-link"><summary>Account help</summary><div class="disclosure-body"><p class="lead context-lead">This helps Checkam apply the right rules. If you are unsure, your statement usually shows the account type near the account number.</p><ul><li>Savings: no maintenance fee allowed.</li><li>Current: CAMF capped at ₦1 per ₦1,000.</li><li>Domiciliary: foreign currency account.</li><li>Business and government: corporate cash-handling thresholds.</li></ul></div></details>
 
-      <div class="choice-group">
-        <div class="lbl">Account type</div>
-        <div class="chips">
-          <label><input type="radio" name="acctType" value="savings"> Savings</label>
-          <label><input type="radio" name="acctType" value="current" checked> Current</label>
-          <label><input type="radio" name="acctType" value="domiciliary"> Domiciliary</label>
-        </div>
-      </div>
-
-      <div class="choice-group">
-        <div class="lbl">Bank / tariff profile</div>
-        <details class="info-disclosure help-link"><summary>Bank profile help</summary><div class="disclosure-body"><p class="choice-help">Pick the bank if you know it. Checkam still applies the CBN Guide first, then compares against that bank's captured online tariff presentation where available.</p></div></details>
-        <div class="bank-search-wrap">
-          <label for="bank-search">Search banks</label>
-          <input id="bank-search" type="search" inputmode="search" autocomplete="off" spellcheck="false" placeholder="Type at least 3 letters, e.g. GTB" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="bank-search-results" aria-describedby="bank-search-status">
-          <small id="bank-search-status" role="status" aria-live="polite" aria-atomic="true"></small>
-          <div id="bank-search-results" class="bank-search-results" role="listbox" aria-label="Matching banks" hidden></div>
-        </div>
-        <div class="bank-picker-row">
-          <select id="bank-profile" aria-label="Bank tariff profile">
-            <option value="other">Other / not sure — use CBN baseline</option>
-          </select>
-          <details class="info-disclosure help-link"><summary>Profile sources</summary><div class="disclosure-body"><small id="bank-profile-note">CBN baseline only until a bank is selected.</small></div></details>
-        </div>
-      </div>
-
-      <div class="choice-group">
-        <div class="lbl">Account holder</div>
-        <div class="chips">
-          <label><input type="radio" name="holderType" value="individual" checked> Individual</label>
-          <label><input type="radio" name="holderType" value="business"> Business / Corporate</label>
-          <label><input type="radio" name="holderType" value="government"> Government / MDA</label>
-        </div>
-      </div>
-
-      <div class="toggle-row">
-        <input type="checkbox" id="salaryAccount">
-        <div class="t-txt">
-          <label for="salaryAccount"><strong>Salary account</strong></label>
-          <details class="info-disclosure help-link"><summary>Salary account rules</summary><div class="disclosure-body"><p>Salary accounts are exempt from the ₦50 electronic transfer levy/stamp duty — any levy charged becomes refundable.</p></div></details>
-        </div>
-      </div>
-
-      <div class="btn-row">
-        <button class="btn btn-primary" id="btn-context-next">Continue →</button>
-      </div>
-      </div>
     </div>
   </section>
 
   <!-- ================= STEP 2: UPLOAD ================= -->
   <section class="step-section" id="step-upload">
     <div class="panel">
-      <h2>Open your statement</h2>
+      <h2 tabindex="-1">Upload statement</h2>
       <details class="info-disclosure help-link"><summary>Up to 24 months</summary><div class="disclosure-body"><p class="lead">Export up to two years for one account as a single CSV, Excel or text-based PDF. CSV is best for large statements. Paid audits are priced in six-month blocks.</p></div></details>
 
 
@@ -251,6 +200,54 @@
     <div class="panel">
       <h2 id="scan-heading">Scan complete</h2>
       <p id="scan-status" class="scan-status" role="status" aria-live="polite"></p>
+      <details id="audit-account" class="info-disclosure audit-account"><summary id="account-summary">Account details</summary><div class="disclosure-body">
+      <details class="info-disclosure help-link"><summary>Account help</summary><div class="disclosure-body"><p class="lead context-lead">This helps Checkam apply the right rules. If you are unsure, your statement usually shows the account type near the account number.</p><ul><li>Savings: no maintenance fee allowed.</li><li>Current: CAMF capped at ₦1 per ₦1,000.</li><li>Domiciliary: foreign currency account.</li><li>Business and government: corporate cash-handling thresholds.</li></ul></div></details>
+
+      <div class="choice-group">
+        <div class="lbl">Account type</div>
+        <div class="chips">
+          <label><input type="radio" name="acctType" value="savings"> Savings</label>
+          <label><input type="radio" name="acctType" value="current"> Current</label>
+          <label><input type="radio" name="acctType" value="domiciliary"> Domiciliary</label>
+        </div>
+      </div>
+
+      <div class="choice-group">
+        <div class="lbl">Bank / tariff profile</div>
+        <details class="info-disclosure help-link"><summary>Bank profile help</summary><div class="disclosure-body"><p class="choice-help">Pick the bank if you know it. Checkam still applies the CBN Guide first, then compares against that bank's captured online tariff presentation where available.</p></div></details>
+        <div class="bank-search-wrap">
+          <label for="bank-search">Search banks</label>
+          <input id="bank-search" type="search" inputmode="search" autocomplete="off" spellcheck="false" placeholder="Type at least 3 letters, e.g. GTB" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="bank-search-results" aria-describedby="bank-search-status">
+          <small id="bank-search-status" role="status" aria-live="polite" aria-atomic="true"></small>
+          <div id="bank-search-results" class="bank-search-results" role="listbox" aria-label="Matching banks" hidden></div>
+        </div>
+        <details class="info-disclosure"><summary>Browse all banks</summary>
+        <div class="bank-picker-row">
+          <select id="bank-profile" aria-label="Bank tariff profile">
+            <option value="other">Other / not sure — use CBN baseline</option>
+          </select>
+          <details class="info-disclosure help-link"><summary>Profile sources</summary><div class="disclosure-body"><small id="bank-profile-note">CBN baseline only until a bank is selected.</small></div></details>
+        </div></details>
+      </div>
+
+      <div class="choice-group">
+        <div class="lbl">Account holder</div>
+        <div class="chips">
+          <label><input type="radio" name="holderType" value="individual" checked> Individual</label>
+          <label><input type="radio" name="holderType" value="business"> Business / Corporate</label>
+          <label><input type="radio" name="holderType" value="government"> Government / MDA</label>
+        </div>
+      </div>
+
+      <div class="toggle-row">
+        <input type="checkbox" id="salaryAccount">
+        <div class="t-txt">
+          <label for="salaryAccount"><strong>Salary account</strong></label>
+          <details class="info-disclosure help-link"><summary>Salary account rules</summary><div class="disclosure-body"><p>Checkam checks which transfer the duty relates to. A salary account can also contain taxable transfers.</p></div></details>
+        </div>
+      </div>
+
+      </div></details>
       <div class="scan-actions">
         <button class="btn btn-ghost" id="btn-scan-details" type="button" aria-expanded="false" aria-controls="scan-details">View scanned details</button>
         <button class="btn btn-primary" id="btn-run-audit" type="button" aria-describedby="scan-status">Run CBN audit</button>
@@ -287,9 +284,9 @@
       <p id="report-read-status" class="scan-status" role="status"></p>
       <details class="info-disclosure" id="report-read-details"><summary>Read confidence</summary><div id="integrity-banner" class="integrity"></div></details>
       <div class="sum-grid" id="summary-cards"></div>
-      <div id="health-score"></div>
       <details class="info-disclosure" ><summary>Statement details</summary><div class="disclosure-body"><div id="report-meta"></div></div></details>
       <div id="monetization-panel"></div>
+      <details class="info-disclosure"><summary>Statement health score</summary><div id="health-score"></div></details>
 
       <details class="info-disclosure" id="paid-analysis"><summary>View full analysis</summary><div class="disclosure-body">
       <details class="info-disclosure"><summary>View cross-checks</summary>
@@ -407,22 +404,22 @@
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="vendor/pdf.min.js"></script>
 <script src="vendor/pdf.worker.min.js"></script>
-<script src="js/cbn-charges.js?v=99"></script>
-<script src="js/rules.js?v=99"></script>
-<script src="js/bank-profiles.js?v=99"></script>
-<script src="js/patterns.js?v=99"></script>
-<script src="js/engine.js?v=99"></script>
-<script src="js/parser.js?v=99"></script>
-<script src="js/report.js?v=99"></script>
-<script src="js/account-detector.js?v=99"></script>
-<script src="js/account-detector-integration.js?v=99"></script>
-<script src="js/analytics.js?v=99"></script>
-<script src="js/analytics-enhanced.js?v=99"></script>
-<script src="js/pricing.js?v=99"></script>
-<script src="js/paywall.js?v=99"></script>
-<script src="js/paid-reports.js?v=99"></script>
-<script src="js/complaint-tracker.js?v=99"></script>
-<script src="js/word-export.js?v=99"></script>
-<script src="js/app.js?v=99"></script>
+<script src="js/cbn-charges.js?v=100"></script>
+<script src="js/rules.js?v=100"></script>
+<script src="js/bank-profiles.js?v=100"></script>
+<script src="js/patterns.js?v=100"></script>
+<script src="js/engine.js?v=100"></script>
+<script src="js/parser.js?v=100"></script>
+<script src="js/report.js?v=100"></script>
+<script src="js/account-detector.js?v=100"></script>
+<script src="js/account-detector-integration.js?v=100"></script>
+<script src="js/analytics.js?v=100"></script>
+<script src="js/analytics-enhanced.js?v=100"></script>
+<script src="js/pricing.js?v=100"></script>
+<script src="js/paywall.js?v=100"></script>
+<script src="js/paid-reports.js?v=100"></script>
+<script src="js/complaint-tracker.js?v=100"></script>
+<script src="js/word-export.js?v=100"></script>
+<script src="js/app.js?v=100"></script>
 </body>
 </html>

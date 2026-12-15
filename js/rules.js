@@ -14,13 +14,15 @@
 
   var catalog = typeof module !== "undefined" && module.exports ? require("./cbn-charges.js") : global.CBN_CHARGES;
   var fees = catalog.entries;
+  function feeOn(id, date) { return date === undefined ? fees[id] : catalog.activeOn(date, [id]); }
 
   var RULES = {
     publications: catalog.publications,
     applicableRule: catalog.activeOn,
+    draft: catalog.draft,
 
     metadata: {
-      version: "2026.12.1",
+      version: "2026.12.2",
       lastReviewed: "4 December 2026",
       reviewCadence: "Quarterly, or immediately after any CBN/Nigerian tax circular affecting bank charges",
       sources: [
@@ -44,10 +46,11 @@
     },
 
     /* ---------------- Electronic funds transfer (NIP/USSD/mobile) ----- */
-    eftFeeFor: function (amount) {
-      return fees.eft.tiers.find(function (tier) { return amount <= tier[0]; })?.[1] ?? fees.eft.tiers.at(-1)[1];
+    eftFeeFor: function (amount, date) {
+      var rule = feeOn("eft", date);
+      return rule ? rule.tiers.find(function (tier) { return amount <= tier[0]; })?.[1] ?? rule.tiers.at(-1)[1] : null;
     },
-    eftCitationFor: function () { return fees.eft.citation; },
+    eftCitationFor: function (date) { return feeOn("eft", date)?.citation || fees.eft.citation; },
     eftMaxFee: fees.eft.tiers.at(-1)[1],
     eftOwnAccountSameBankFeeAllowed: false,
     eftOwnAccountSameBankCitation: "Operational rule confirmed June 2026 — own-account transfers within the same bank should not attract electronic transfer fees; own-account transfers to another bank remain subject to normal transfer-fee tiers",
@@ -78,20 +81,20 @@
     /* ---------------- Current account maintenance fee ----------------- */
     camf: {
       perMille: fees.camf.perMille,
-      perMilleFor: function () { return fees.camf.perMille; },
+      perMilleFor: function (date) { return feeOn("camf", date)?.perMille ?? null; },
       allowedOn: fees.camf.accounts,
       citation: fees.camf.citation,
-      citationFor: function () { return fees.camf.citation; }
+      citationFor: function (date) { return feeOn("camf", date)?.citation || fees.camf.citation; }
     },
 
     cards: {
       issuanceMax: fees.card_issuance.max,
-      issuanceMaxFor: function () { return fees.card_issuance.max; },
+      issuanceMaxFor: function (date) { return feeOn("card_issuance", date)?.max ?? null; },
       maintenancePerQuarterMax: fees.card_maintenance.max,
       maintenanceAllowedOn: fees.card_maintenance.accounts,
       fxMaintenancePerAnnumUSD: 10,
       citationIssuance: fees.card_issuance.citation,
-      citationIssuanceFor: function () { return fees.card_issuance.citation; },
+      citationIssuanceFor: function (date) { return feeOn("card_issuance", date)?.citation || fees.card_issuance.citation; },
       citationMaint: fees.card_maintenance.citation
     },
 

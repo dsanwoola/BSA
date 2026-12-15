@@ -5,11 +5,13 @@ module.exports = function (check) {
   var html = fs.readFileSync(path.join(__dirname, "../index.html"), "utf8");
   var css = fs.readFileSync(path.join(__dirname, "../css/app.css"), "utf8");
   var nodes = {};
-  ["scan-details", "btn-scan-details", "scan-heading", "scan-status", "acct-hint", "diagnostic-box", "mapping-stats", "btn-run-audit", "mapping-problems", "mapping-table", "reconcile-box"].forEach(function (id) {
-    nodes["#" + id] = { hidden: false, style: { display: "none" }, dataset: { headerRow: "0" }, setAttribute: function (k, v) { this[k] = v; } };
+  ["scan-details", "btn-scan-details", "scan-heading", "scan-status", "acct-hint", "diagnostic-box", "mapping-stats", "btn-run-audit", "mapping-problems", "mapping-table", "reconcile-box", "account-summary", "audit-account"].forEach(function (id) {
+    nodes["#" + id] = { hidden: false, style: { display: "none" }, dataset: { headerRow: "0" },
+      classList: { contains: function (value) { return (nodes["#" + id].className || "").split(" ").includes(value); } },
+      setAttribute: function (k, v) { this[k] = v; } };
   });
   var data = { map: { date: 0, narration: 1, debit: 2 }, txns: [{ date: new Date() }], problems: [], ratio: 1, rec: null };
-  var ctx = { $: function (id) { return nodes[id]; }, state: { rows: [["Date"], ["2026-01-01"]], meta: null },
+  var ctx = { $: function (id) { return nodes[id]; }, state: { rows: [["Date"], ["2026-01-01"]], meta: null, ctx: { accountType: "current", holderType: "individual" } },
     window: { CBN_PRICING: require("../js/pricing.js") },
     currentMap: function () { return { map: data.map, dup: data.dup }; }, refreshRoleTags: function () {},
     REPORT: { fmtDate: function () { return "1 Jan 2026"; }, fmtN: function (n) { return "₦" + n; }, esc: String },
@@ -18,9 +20,13 @@ module.exports = function (check) {
       reconcileWithMeta: function () { return data.rec; },
       locateDifferences: function () { return { balanceGaps: [], excludedRows: [], summaryDifferences: [], hasDifferences: false }; } } };
   vm.runInNewContext(app.slice(app.indexOf("  function setScanDetails("), app.indexOf("  function wireMapping(")), ctx);
+  vm.runInNewContext(app.slice(app.indexOf("  function updateAccountPrompt("), app.indexOf("  function prepareAccountDetails(")), ctx);
   vm.runInNewContext(app.slice(app.indexOf("  function statementPeriods("), app.indexOf("  function runAudit(")), ctx);
   ctx.setScanDetails(false); ctx.refreshMappingStats();
   check("mobile: clean scan is collapsed with audit enabled", nodes['#scan-details'].hidden && !nodes['#btn-run-audit'].disabled && nodes['#btn-scan-details']['aria-expanded'] === 'false');
+  ctx.state.ctx.accountType = null; ctx.updateAccountPrompt();
+  check("mobile: unknown account type opens the inline selector and holds the audit", nodes['#audit-account'].open && nodes['#btn-run-audit'].disabled);
+  ctx.state.ctx.accountType = "current"; ctx.updateAccountPrompt();
   data.txns = [{date:new Date(2024,0,1)}, {date:new Date(2026,0,1)}];
   ctx.refreshMappingStats();
   check("upload: an overlong date range blocks auditing before checkout", nodes['#btn-run-audit'].disabled &&
@@ -62,13 +68,13 @@ module.exports = function (check) {
   check("mobile: paid analysis remains gated and letter focus includes summaries", app.includes('$("#paid-analysis").hidden = locked') && app.includes('textarea, button, summary,'));
   check("ux: keyboard users can skip directly to the main workflow", html.includes('class="skip-link" href="#main-content"') && html.includes('<main id="main-content" tabindex="-1">'));
   check("ux: supplied wordmark scales without distortion on mobile", html.includes('class="brand-logo"') && html.includes('width="2172" height="724"') && css.includes('width: min(228px, 70vw);') && css.includes('height: auto;'));
-  check("ux: mobile progress announces the current step", html.includes('id="mobile-step-count"') && html.includes('id="mobile-step-name"') && app.includes('d.setAttribute("aria-current", "step")') && app.includes('info.index * 25'));
+  check("ux: mobile progress announces the current step", html.includes('id="mobile-step-count"') && html.includes('id="mobile-step-name"') && app.includes('d.setAttribute("aria-current", "step")') && app.includes('of 3'));
   check("ux: theme control uses scalable icons and a dynamic accessible name", html.includes('class="icon-moon"') && html.includes('class="icon-sun"') && app.includes('btn.setAttribute("aria-label", isLight ? "Switch to dark mode" : "Switch to light mode")'));
   check("ux: core landing and upload controls avoid platform-dependent emoji icons", html.includes('class="ui-icon"') && html.includes('<div class="dz-icon"><svg') && !/[🔒⚖📄⛔❓ℹ⚠️]/u.test(html));
   check("ux: mobile layout respects safe areas and accessible tap sizes", css.includes('env(safe-area-inset-top)') && css.includes('env(safe-area-inset-bottom)') && css.includes('.btn { min-height: 48px; }'));
   check("landing audience: all eight customer groups and their messages are present", ["SME owners", "Accountants", "Churches &amp; mosques", "Schools", "Cooperatives", "NGOs", "Political campaign accounts", "POS operators"].every(function (group) { return html.includes(group); }) && html.includes("Know how much your bank is charging your business.") && html.includes("Track repeated bank and transfer charges."));
   check("landing audience: mobile uses one readable column and a full-width action", css.includes('.audience-grid { grid-template-columns: minmax(0, 1fr);') && css.includes('.audience-cta { width: 100%; min-height: 52px;'));
-  check("landing audience: its action opens the same account workflow", html.includes('id="btn-audience-start"') && app.includes('startWorkflow("audience_section")') && css.includes('body.workflow-open .audience-section { display: none; }'));
+  check("landing audience: its action starts the upload workflow", html.includes('id="btn-audience-start"') && app.includes('startWorkflow("audience_section")') && app.includes('gotoStep("step-upload");'));
   check("ux: reduced motion and visible keyboard focus remain supported", css.includes('@media (prefers-reduced-motion: reduce)') && css.includes('outline: 3px solid var(--accent)'));
   check("landing scanner: anonymized statement artwork has intrinsic dimensions and an accessible caption", html.includes('class="statement-scanner" aria-labelledby="scanner-caption"') && html.includes('class="statement-art" width="320" height="400"') && html.includes('Your statement never leaves this device.'));
   check("landing scanner: one isolated scan beam and one status pulse communicate local processing", html.includes('class="statement-scan-beam"') && html.includes('class="scanner-status-dot"') && css.includes('@keyframes statement-scan') && css.includes('@keyframes scanner-status'));

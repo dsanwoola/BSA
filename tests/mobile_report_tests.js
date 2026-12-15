@@ -19,7 +19,7 @@ module.exports = function (check) {
   check("mobile report: compact header exposes result, charge and amount columns", html.includes("<span>Result</span><span>Charge</span><span>Amount</span>"));
   check("mobile report: each row remains a native keyboard-accessible disclosure", (html.match(/<details class="finding/g) || []).length === 2 && !/<details[^>]* open/.test(html));
   check("mobile report: collapsed row contains verdict, narration, date, type and amount", html.includes("VIOLATION") && html.includes("NIP TRANSFER &lt;TEST&gt;") && html.includes("03 Feb 2026") && html.includes("Transfer fee") && html.includes("₦50.00"));
-  check("mobile report: expanded area labels the reason, calculation and CBN basis", html.includes("Why flagged") && html.includes("Calculation") && html.includes("CBN basis") && html.includes("₦50 - ₦10 = ₦40") && html.includes("CBN transfer fee rule"));
+  check("mobile report: expanded area labels the finding, calculation and CBN basis", html.includes(">Finding<") && html.includes("Calculation") && html.includes("CBN basis") && html.includes("₦50 - ₦10 = ₦40") && html.includes("CBN transfer fee rule"));
   check("mobile report: row toggle is decorative while disclosure supplies semantics", html.includes('class="f-toggle" aria-hidden="true"') && html.includes('class="badge-label">VIOLATION'));
   var violations = REPORT.renderFindings(audit, "violation");
   check("mobile report: filters keep the same table presentation", violations.includes("findings-table-head") && violations.includes("NIP TRANSFER") && !violations.includes("SMS ALERT"));
@@ -37,9 +37,9 @@ module.exports = function (check) {
     balanceRatio: 1, reconciliationFailed: false
   });
   var healthHtml = REPORT.renderHealthScore(health);
-  check("health score: sample audit produces 72 out of 100", health.score === 72, JSON.stringify(health));
+  check("health score: sample audit produces 77 out of 100 with no duplicate deductions", health.score === 77, JSON.stringify(health));
   check("health score: breakdown contains the five requested categories", ["Charge clarity", "Duplicate risk", "CBN compliance risk", "Unexplained deductions", "Refund potential"].every(function (label) { return health.categories.some(function (item) { return item.label === label; }); }));
-  check("health score: mobile card uses native disclosures and visible numeric scores", healthHtml.includes("Your Bank Statement Health Score") && healthHtml.includes(">72</strong><span>/100</span>") && (healthHtml.match(/<details class="health-factor/g) || []).length === 5);
+  check("health score: mobile card uses native disclosures and visible numeric scores", healthHtml.includes("Your Bank Statement Health Score") && healthHtml.includes(">77</strong><span>/100</span>") && (healthHtml.match(/<details class="health-factor/g) || []).length === 5);
   check("health score: progress values have accessible labels and do not rely on colour", (healthHtml.match(/role="progressbar"/g) || []).length === 5 && healthHtml.includes("Strong.") && healthHtml.includes("High concern."));
   check("health score: explains that the result is not a credit score", healthHtml.includes("not a credit score or bank rating"));
   var cleanHealth = REPORT.statementHealth({ findings: [], aggregates: [], summary: { txnCount: 20, totalCharges: 0, refundDue: 0 } }, { duplicateRowsMerged: 0, excludedRowCount: 0, hasBalance: true, balanceRatio: 1 });

@@ -32,13 +32,13 @@ check("launch: minimalist headline is present", indexHtml.indexOf("Check your ba
 check("launch: primary CTA uses statement-first language", indexHtml.indexOf("Check my statement") >= 0);
 check("launch: browser-only privacy remains explicit", indexHtml.indexOf("without uploading your file") >= 0 && indexHtml.indexOf("statement file is never uploaded or shared") >= 0);
 check("launch: pricing and fake refund preview are removed", indexHtml.indexOf("Launch monetization plan") < 0 && indexHtml.indexOf("₦42,875.00") < 0);
-check("launch: workflow remains behind progressive disclosure", /id="workflow-details"[^>]*aria-hidden="true"/.test(indexHtml) && appJs.indexOf('classList.add("workflow-open")') >= 0);
+check("launch: upload comes before account details", indexHtml.indexOf('id="step-upload"') < indexHtml.indexOf('id="audit-account"') && appJs.includes('gotoStep("step-upload");'));
 check("launch: company attribution is present", indexHtml.indexOf("A product of Neighbours NG Technologies Ltd.") >= 0);
-check("launch: build 99 markers stay aligned", /var APP_BUILD = 99/.test(appJs) && (indexHtml.match(/\?v=99/g) || []).length === 18 && indexHtml.indexOf("?v=94") < 0);
+check("launch: build 100 markers stay aligned", /var APP_BUILD = 100/.test(appJs) && (indexHtml.match(/\?v=100/g) || []).length === 18 && indexHtml.indexOf("?v=94") < 0);
 
 check("launch: live checkout is enabled", indexHtml.indexOf('data-payments-live="true"') !== -1);
 
-check("word: UI downloads DOCX from edited preview", indexHtml.includes("Download Word (.docx)") && indexHtml.includes("js/word-export.js?v=99") && appJs.includes('window.BSA_WORD_EXPORT.toBlob($("#letter-text").value') && appJs.includes("refund_demand_letter.docx") && appJs.includes("cbn_escalation_letter.docx") && !appJs.includes("refund_demand_letter.txt") && appJs.includes("content instanceof Blob ? content"));
+check("word: UI downloads DOCX from edited preview", indexHtml.includes("Download Word (.docx)") && indexHtml.includes("js/word-export.js?v=100") && appJs.includes('window.BSA_WORD_EXPORT.toBlob($("#letter-text").value') && appJs.includes("refund_demand_letter.docx") && appJs.includes("cbn_escalation_letter.docx") && !appJs.includes("refund_demand_letter.txt") && appJs.includes("content instanceof Blob ? content"));
 
 var manifest = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "manifest.webmanifest"), "utf8"));
 var serviceWorker = fs.readFileSync(path.join(__dirname, "..", "service-worker.js"), "utf8");
@@ -46,7 +46,7 @@ check("pwa: document links the manifest, theme colour and Apple icon", indexHtml
 check("pwa: manifest has a stable standalone identity and root scope", manifest.id === "/" && manifest.start_url === "/" && manifest.scope === "/" && manifest.display === "standalone" && manifest.name.indexOf("Checkam") === 0);
 check("pwa: manifest supplies 192 and 512 any-purpose and maskable icons", ["any", "maskable"].every(function (purpose) { return ["192x192", "512x512"].every(function (size) { return manifest.icons.some(function (icon) { return icon.purpose === purpose && icon.sizes === size && icon.type === "image/png"; }); }); }));
 check("pwa: install control and iOS home-screen help are wired", indexHtml.includes('id="btn-install-app"') && indexHtml.includes('id="pwa-install-help"') && appJs.includes('beforeinstallprompt') && appJs.includes('Add to Home Screen') && appJs.includes('appinstalled'));
-check("pwa: service worker precaches private analysis, brand and export dependencies", serviceWorker.includes('checkam-static-v99') && serviceWorker.includes('/assets/checkam-logo.png') && serviceWorker.includes('/vendor/pdf.worker.min.js') && serviceWorker.includes('/vendor/xlsx.full.min.js') && serviceWorker.includes('/vendor/docx-9.6.1.js') && serviceWorker.includes('/js/parser.js?v=99') && serviceWorker.includes('/js/complaint-tracker.js?v=99') && serviceWorker.includes('/js/app.js?v=99'));
+check("pwa: service worker precaches private analysis, brand and export dependencies", serviceWorker.includes('checkam-static-v100') && serviceWorker.includes('/assets/checkam-logo.png') && serviceWorker.includes('/vendor/pdf.worker.min.js') && serviceWorker.includes('/vendor/xlsx.full.min.js') && serviceWorker.includes('/vendor/docx-9.6.1.js') && serviceWorker.includes('/js/parser.js?v=100') && serviceWorker.includes('/js/complaint-tracker.js?v=100') && serviceWorker.includes('/js/app.js?v=100'));
 check("pwa: service worker leaves payment and analytics APIs on the network", serviceWorker.includes('url.pathname.indexOf("/api/") === 0') && serviceWorker.indexOf('url.pathname.indexOf("/api/") === 0') < serviceWorker.indexOf('request.mode === "navigate"'));
 check("pwa: navigation uses the network first with an offline app-shell fallback", serviceWorker.includes('request.mode === "navigate"') && serviceWorker.includes('return caches.match("/index.html")') && serviceWorker.includes('self.clients.claim()'));
 check("pwa: service worker registration bypasses the HTTP cache", appJs.includes('updateViaCache: "none"') && appJs.includes('navigator.serviceWorker.register("/service-worker.js"'));
@@ -267,9 +267,44 @@ res = ENGINE.audit([
 ], CTX_SAVINGS);
 check("CBN transfer cap works without a bank tariff", findFor(res, 1).verdict === "violation" &&
   findFor(res, 1).allowed === 26.88 && findFor(res, 1).citation.includes("§10.2"));
+check("CBN draft compares the proposed interbank fee without changing the operative verdict",
+  findFor(res, 1).draft.cap === 10 && findFor(res, 1).draft.clause === "7.2.1–7.2.2" &&
+  REPORT.renderFindings(res, "all").includes("Above proposed cap") && res.summary.refundDue === 1.12);
+
+var feeDay = D(2026, 6, 10);
+var nextDay = D(2026, 6, 11);
+var withRef = (t, reference) => Object.assign(t, { reference });
+var transferRows = [
+  withRef(T(0, feeDay, "NIP/TRF TO SMALL VENDOR", 4000, 0), "FT-111111"),
+  withRef(T(1, feeDay, "NIP/TRF TO LARGE VENDOR", 100000, 0), "FT-222222"),
+  withRef(T(2, nextDay, "NIP TRANSFER CHARGE", 25, 0), "ft-111111")
+];
+res = ENGINE.audit(transferRows, CTX_CURRENT);
+check("transfer matching: shared reference finds the smaller next-day transfer among other transfers",
+  findFor(res, 2).related.amount === 4000 && findFor(res, 2).allowed === 10.75 && findFor(res, 2).draft.cap === 0);
+transferRows[2].date = feeDay;
+transferRows[2].reference = "FT-333333";
+res = ENGINE.audit(transferRows, CTX_CURRENT);
+check("transfer matching: conflicting reference does not inherit an unrelated tier on a re-audit",
+  findFor(res, 2).verdict === "review" && !findFor(res, 2).related && !findFor(res, 2).draft);
+
+var reversible = [
+  withRef(T(0, feeDay, "ACCOUNT CLOSURE FEE", 100, 0), "FEE-111111"),
+  withRef(T(1, nextDay, "FEE REVERSAL", 0, 100), "FEE-111111")
+];
+res = ENGINE.audit(reversible, CTX_CURRENT);
+check("reversals: a unique matching credit removes the estimated overcharge", res.summary.refundDue === 0 && findFor(res, 0).reversal.amount === 100);
+reversible.push(withRef(T(2, nextDay, "ACCOUNT CLOSURE FEE", 100, 0), "FEE-111111"));
+res = ENGINE.audit(reversible, CTX_CURRENT);
+check("duplicates: adjacent-date repeated debit with one ambiguous reversal stays in review",
+  res.summary.refundDue === 0 && findFor(res, 0).verdict === "review" && res.aggregates.some(a => a.kind === "possible_duplicate"));
+var duplicateScore = REPORT.statementHealth(res, { duplicateRowsMerged: 10 }).categories.find(c => c.key === "duplicates");
+var scanOnlyScore = REPORT.statementHealth({ findings: [], aggregates: [] }, { duplicateRowsMerged: 10 }).categories.find(c => c.key === "duplicates");
+check("health: statement extraction cleanup does not inflate duplicate deduction risk", duplicateScore.score < 100 && scanOnlyScore.score === 100);
 
 res = ENGINE.audit([T(0, D(2026, 5, 2), "CARD MAINT FEE", 53.75, 0)], CTX_SAVINGS);
 check("CBN §10.4.2: the savings-card cap still applies after the draft date", findFor(res, 0).verdict === "compliant");
+check("CBN draft proposes a zero naira card maintenance fee", findFor(res, 0).draft.cap === 0 && res.summary.refundDue === 0);
 res = ENGINE.audit([T(0, D(2026, 6, 10), "DEBIT CARD ISSUANCE FEE", 1612.50, 0)], CTX_SAVINGS);
 check("CBN §10.6: issuance above ₦1,000 plus VAT is flagged", findFor(res, 0).excess === 537.50);
 check("CBN §3.1: verified CAMF remains ₦1 per mille", RULES.camf.perMilleFor(D(2026, 5, 1)) === 1);
@@ -280,6 +315,7 @@ res = ENGINE.audit([
   T(3, D(2026, 6, 30), "POS PURCHASE FILLING STATION", 1, 0)
 ], CTX_CURRENT);
 check("CBN CAMF: June 2026 is audited at the verified cap", res.aggregates.some(a => a.id === "camf-2026-06" && a.verdict === "compliant"));
+check("CBN draft compares CAMF at ₦0.50 per mille for a complete June 2026", res.aggregates.some(a => a.id === "camf-2026-06" && a.draft.cap === 50));
 res = ENGINE.audit([
   T(0, D(2025, 12, 31), "CASH DEPOSIT PROCESSING FEE", 100, 0),
   T(1, D(2026, 1, 1), "CASH DEPOSIT PROCESSING FEE", 100, 0),
@@ -366,10 +402,10 @@ res = ENGINE.audit([
 check("EFT: other-bank own-account transfer can still carry normal transfer fee", findFor(res, 1).verdict === "compliant", JSON.stringify(findFor(res, 1)));
 
 res = ENGINE.audit([T(0, D(2025, 5, 10), "NIP TRANSFER CHARGE", 53.75, 0)], CTX_SAVINGS);
-check("unlinked fee at absolute ceiling = compliant", findFor(res, 0).verdict === "compliant");
+check("unlinked fee at absolute ceiling requires review", findFor(res, 0).verdict === "review");
 
 res = ENGINE.audit([T(0, D(2025, 5, 10), "NIP TRANSFER CHARGE", 80, 0)], CTX_SAVINGS);
-check("unlinked ₦80 transfer fee = violation (beyond any tier)", findFor(res, 0).verdict === "violation");
+check("unlinked ₦80 transfer fee requires evidence before estimating a refund", findFor(res, 0).verdict === "review" && res.summary.refundDue === 0);
 
 // Bank-aware overlay: a bank tariff cannot override a stricter CBN date-aware cap.
 res = ENGINE.audit([
@@ -394,7 +430,7 @@ check("fee with separate VAT judged ex-VAT", findFor(res, 1).verdict === "compli
 
 var smeTxns = [
   T(0, D(2025, 5, 1), "CUSTOMER PAYMENT", 0, 150000),
-  T(1, D(2025, 5, 2), "SUPPLIER PAYMENT", 80000, 0),
+  T(1, D(2025, 5, 2), "NIP/TRF TO SUPPLIER", 80000, 0),
   T(2, D(2025, 5, 2), "NIP TRANSFER CHARGE", 80, 0),
   T(3, D(2025, 5, 3), "SMS ALERT CHARGE", 7.34, 0)
 ];
@@ -1333,9 +1369,9 @@ var appJs = readSrc("/../js/app.js");
 var appCss = readSrc("/../css/app.css");
 var reportJs = readSrc("/../js/report.js");
 var betaGuide = readSrc("/../BETA_TESTING.md");
-check("static: minimalist Checkam launch appears in app", indexHtml.indexOf("Check your bank charges") !== -1 && indexHtml.indexOf("Check my statement") !== -1 && indexHtml.indexOf("Try a sample") !== -1 && indexHtml.indexOf("without uploading your file") !== -1 && indexHtml.indexOf("Launch monetization plan") === -1 && indexHtml.indexOf("₦42,875.00") === -1 && appCss.indexOf(".launch-hero") !== -1 && appCss.indexOf(".workflow-details") !== -1);
+check("static: minimalist Checkam launch appears in app", indexHtml.indexOf("Check your bank charges") !== -1 && indexHtml.indexOf("Check my statement") !== -1 && indexHtml.indexOf("Try a sample") !== -1 && indexHtml.indexOf("without uploading your file") !== -1 && indexHtml.indexOf("Launch monetization plan") === -1 && indexHtml.indexOf("₦42,875.00") === -1 && appCss.indexOf(".launch-hero") !== -1);
 check("static: BETA_TESTING documents privacy-safe diagnostics", betaGuide.indexOf("anonymized parser diagnostic") !== -1 && betaGuide.indexOf("must not contain names") !== -1);
-check("static: APP_BUILD and cache bust agree on 99", appJs.indexOf("APP_BUILD = 99") !== -1 && (indexHtml.match(/v=99/g) || []).length >= 8 && indexHtml.indexOf("v=94") === -1);
+check("static: APP_BUILD and cache bust agree on 100", appJs.indexOf("APP_BUILD = 100") !== -1 && (indexHtml.match(/v=100/g) || []).length >= 8 && indexHtml.indexOf("v=94") === -1);
 check("static: mobile uses compact progress and hides duplicate intro guidance", indexHtml.indexOf('id="mobile-step-count"') !== -1 && indexHtml.indexOf('id="mobile-step-fill"') !== -1 && appCss.indexOf(".mobile-step-summary { display: grid;") !== -1 && appCss.indexOf("#step-context .panel > h2") !== -1 && appCss.indexOf("#launch-guide {\n    display: none;") !== -1);
 check("static: mobile layout safeguards are present", appCss.indexOf("mobile-first polish") !== -1 && appCss.indexOf("Swipe sideways to see all columns") !== -1 && appCss.indexOf(".chips { display: grid; grid-template-columns: 1fr;") !== -1 && appCss.indexOf("input, select, textarea { font-size: 16px;") !== -1);
 check("static: old SME premium surfaces stay disabled", indexHtml.indexOf('id="sme-dashboard-root"') === -1 && appJs.indexOf("bsa-premium-sme") === -1 && appJs.indexOf("btn-premium-unlock") === -1);
@@ -1348,7 +1384,7 @@ check("static: final audit table reserves wider money columns", appCss.indexOf("
 check("static: encrypted PDF password modal is present", indexHtml.indexOf('id="pdf-password-modal"') !== -1 && indexHtml.indexOf('id="pdf-password-input"') !== -1 && indexHtml.indexOf('id="btn-pdf-password-unlock"') !== -1);
 check("static: encrypted PDF retry path is wired", appJs.indexOf("err.pdfPasswordRequired") !== -1 && appJs.indexOf("askPdfPassword") !== -1 && appJs.indexOf("pdfPassword: password") !== -1);
 check("static: PDF passwords stay local", indexHtml.indexOf("not uploaded, stored, logged, or sent anywhere") !== -1);
-check("static: review summary card leads with review amount", reportJs.indexOf('card("review", "Potential refund — review", fmtN(s.underReview || 0)') !== -1 && reportJs.indexOf("charge line(s) the auditor refuses to guess about") !== -1);
+check("report: amounts under review are described as charges to verify", REPORT.renderSummary(smeAudit).includes("individual charges to verify"));
 check("static: monetization remains report-level, not landing-page clutter", indexHtml.indexOf("Launch monetization plan") === -1 && indexHtml.indexOf("Recovery Pack") === -1 && indexHtml.indexOf("monetization-panel") !== -1 && reportJs.indexOf("renderMonetizationPanel") !== -1 && reportJs.indexOf("The statement itself stays in this browser") !== -1);
 var analyticsJs = readSrc("/../js/analytics.js");
 var firebaseJson = readSrc("/../firebase.json");
@@ -1358,7 +1394,7 @@ check("hosting: exclude hidden directory descendants", hostingIgnores.indexOf("*
 check("hosting: exclude backend source and deployment logs", ["functions/**", "firestore.rules", "package.json", "package-lock.json", "*-debug.log"].every(function(pattern) { return hostingIgnores.indexOf(pattern) !== -1; }));
 check("hosting: app shell, service worker and manifest are revalidated instead of cached as immutable", hostingHeaders.some(function (rule) { return rule.source === "/" && /no-cache/.test(rule.headers[0].value) && /no-store/.test(rule.headers[0].value); }) && hostingHeaders.some(function (rule) { return rule.source === "/service-worker.js" && /no-cache/.test(rule.headers[0].value); }) && hostingHeaders.some(function (rule) { return rule.source === "/manifest.webmanifest" && /no-cache/.test(rule.headers[0].value); }) && !hostingHeaders.some(function (rule) { return rule.source === "**/*.@(js|css)"; }));
 var functionsIndex = readSrc("/../functions/index.js");
-check("analytics: client is loaded and cache-busted", indexHtml.indexOf('js/analytics.js?v=99') !== -1 && analyticsJs.indexOf('BSA_ANALYTICS') !== -1 && analyticsJs.indexOf('/api/analytics') !== -1);
+check("analytics: client is loaded and cache-busted", indexHtml.indexOf('js/analytics.js?v=100') !== -1 && analyticsJs.indexOf('BSA_ANALYTICS') !== -1 && analyticsJs.indexOf('/api/analytics') !== -1);
 check("analytics: backend route is configured", firebaseJson.indexOf('"source": "/api/analytics"') !== -1 && firebaseJson.indexOf('"function": "analytics"') !== -1 && firebaseJson.indexOf('"source": "functions"') !== -1);
 check("analytics: backend uses aggregate counters only", functionsIndex.indexOf('analytics_daily') !== -1 && functionsIndex.indexOf('FieldValue.increment') !== -1 && functionsIndex.indexOf('raw statement') === -1 && functionsIndex.indexOf('narration') === -1);
 check("analytics: key journey events are instrumented", appJs.indexOf('"app_load"') !== -1 && appJs.indexOf('"file_selected"') !== -1 && appJs.indexOf('"file_read_success"') !== -1 && appJs.indexOf('"audit_completed"') !== -1 && appJs.indexOf('"recovery_pack_request"') !== -1);
@@ -1517,15 +1553,13 @@ check("paywall: the teaser names charge types without exposing narrations",
   })(),
   "a raw statement narration leaked into the locked teaser");
 
-check("paywall: the teaser carries no CBN citations or arithmetic",
+check("paywall: the teaser shows one example and hides full calculations",
   (function () {
     var html = PAYWALL.renderTeaser(payAudit);
-    var leaked = (payAudit.findings || []).some(function (f) {
-      return (f.citation && html.indexOf(f.citation) >= 0) || (f.math && html.indexOf(f.math) >= 0);
-    });
-    return !leaked;
+    var leaked = (payAudit.findings || []).some(function (f) { return f.math && html.includes(f.math); });
+    return !leaked && (html.match(/class="charge-example"/g) || []).length === 1;
   })(),
-  "citation or arithmetic leaked into the locked teaser");
+  "the locked teaser should show one example without the full calculations");
 
 check("paywall: locked state is the default for an unseen statement",
   PAYWALL.isUnlocked("never-seen-fingerprint") === false);
@@ -1757,7 +1791,26 @@ async function paymentFlowTests() {
   check("payment browser: blocked storage prevents taking payment", checkout === null && !button.disabled);
 }
 
-paymentFlowTests().then(function () {
+paymentFlowTests().then(async function () {
+  var exports = { exports: {} };
+  var store = {};
+  require("node:vm").runInNewContext(readSrc("/../js/paywall.js"), {
+    module: exports, TextEncoder: TextEncoder, crypto: require("node:crypto").webcrypto,
+    localStorage: { getItem: () => JSON.stringify(store) }
+  });
+  var receiptApi = exports.exports;
+  var ledger = [T(0, D(2026, 5, 1), "NIP to Vendor", 3200, 0), T(1, D(2026, 5, 2), "BANK FEE", 10, 0)];
+  var fingerprint = await receiptApi.fingerprint(ledger);
+  var unrelated = await receiptApi.fingerprint([ledger[0], { ...ledger[1], debit: 20 }]);
+  var normalised = await receiptApi.fingerprint([{ ...ledger[1], narration: " bank   fee ", chargeType: "eft" }, ledger[0]]);
+  check("receipts: equal periods and row counts cannot identify different ledgers", /^[0-9a-f]{64}$/.test(fingerprint) && fingerprint !== unrelated);
+  check("receipts: parser row order, spacing and fee classification do not change identity", fingerprint === normalised);
+  var summary = { period: { from: ledger[0].date, to: ledger[1].date }, txnCount: 2 };
+  var oldBasis = [summary.period.from.toISOString().slice(0, 10), summary.period.to.toISOString().slice(0, 10), 2].join("|");
+  var oldKey = require("node:crypto").createHash("sha256").update(oldBasis).digest("hex");
+  store[oldKey] = { txRef: "earlier-order", token: "receipt" };
+  check("receipts: older keys can link to the saved copy without unlocking a newly scanned ledger",
+    await receiptApi.legacyReceiptKey({ summary }) === oldKey && !receiptApi.isUnlocked(fingerprint));
   require("./mobile_ui_tests.js")(check);
   require("./mobile_report_tests.js")(check);
   require("./bank_picker_tests.js")(check);

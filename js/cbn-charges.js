@@ -9,6 +9,13 @@
       effectiveFrom: "2020-01-01",
       url: "https://www.cbn.gov.ng/Out/2022/CCD/Guide%20to%20Charges%20by%20Banks%20Other%20Financial%20and%20Non-Financial%20Institutions%20eff%20Jan%201%202020.pdf"
     }),
+    guideDraft2026: Object.freeze({
+      title: "CBN April 2026 Exposure Draft",
+      reference: "FPR/DIR/PUB/CIR/001/015",
+      publishedOn: "2026-04-21",
+      status: "draft",
+      url: "https://www.cbn.gov.ng/Out/2026/CCD/Signed%20Guide%20to%20Charges%20April%202026.pdf"
+    }),
     atm2025: Object.freeze({
       title: "CBN Review of ATM Transaction Fees",
       reference: "FPR/DIR/GEN/CIR/001/002, revising §10.7",
@@ -41,7 +48,15 @@
     })
   });
 
-  // The April 2026 exposure draft has no entry: only verified effective instruments drive verdicts.
+  // Draft comparisons have their own data and cannot be selected by activeOn.
+  var draft = Object.freeze({
+    publication: publications.guideDraft2026,
+    eft: Object.freeze({ clause: "7.2.1–7.2.2", page: 18, intraBank: 0,
+      tiers: Object.freeze([[5000, 0], [50000, 10], [Infinity, 50]].map(Object.freeze)) }),
+    cardMaintenance: Object.freeze({ clause: "8.2.2", page: 19, max: 0 }),
+    camf: Object.freeze({ clause: "3.1 and Guidance Notes 2.1", page: 11,
+      perMille: Object.freeze({ 2026: 0.5, 2027: 0 }) })
+  });
   var records = {
     eft: ["guide2020", "10.2", { tiers: [[5000, 10], [50000, 25], [Infinity, 50]] }],
     camf: ["guide2020", "3.1 and glossary", { perMille: 1, accounts: ["current"] }],
@@ -88,7 +103,8 @@
   Object.keys(records).forEach(function (id) {
     var row = records[id];
     entries[id] = Object.freeze(Object.assign({}, row[2], {
-      publication: row[0], effectiveFrom: publications[row[0]].effectiveFrom, citation: citation(id)
+      publication: row[0], effectiveFrom: publications[row[0]].effectiveFrom, citation: citation(id),
+      clause: row[1], url: publications[row[0]].url
     }));
   });
   function activeOn(date, ids) {
@@ -96,11 +112,11 @@
     var day = String(date.getFullYear()).padStart(4, "0") + "-" +
       String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
     return ids.map(function (id) { return entries[id]; }).filter(function (rule) {
-      return day >= rule.effectiveFrom && (!rule.before || day < rule.before) && (!rule.through || day <= rule.through);
+      return rule && day >= rule.effectiveFrom && (!rule.before || day < rule.before) && (!rule.through || day <= rule.through);
     }).sort(function (a, b) { return b.effectiveFrom.localeCompare(a.effectiveFrom); })[0] || null;
   }
 
-  var api = Object.freeze({ publications: publications, entries: Object.freeze(entries), activeOn: activeOn });
+  var api = Object.freeze({ publications: publications, entries: Object.freeze(entries), activeOn: activeOn, draft: draft });
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else global.CBN_CHARGES = api;
 })(typeof window !== "undefined" ? window : globalThis);

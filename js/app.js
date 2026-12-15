@@ -1,12 +1,11 @@
 /* =========================================================================
- * APP CONTROLLER — wires the four steps together:
- *   1. account context  →  2. upload  →  3. confirm mapping  →  4. results
+ * APP CONTROLLER — upload, confirm the scan, and view the audit.
  * ========================================================================= */
 
 (function () {
   "use strict";
 
-  var APP_BUILD = 99; // shown in the header so stale cached code is obvious
+  var APP_BUILD = 100; // shown in the header so stale cached code is obvious
   window.BSA_BUILD = APP_BUILD;
   var ANALYTICS = window.BSA_ANALYTICS || { track: function () {}, flush: function () {}, fileType: function () { return "unknown"; } };
 
@@ -109,15 +108,14 @@
     "step-results": "step-mapping"
   };
   var STEP_INFO = {
-    "step-context": { index: 1, name: "Your account" },
-    "step-upload": { index: 2, name: "Statement" },
-    "step-mapping": { index: 3, name: "Verify the read" },
-    "step-results": { index: 4, name: "Audit report" }
+    "step-upload": { index: 1, name: "Upload statement" },
+    "step-mapping": { index: 2, name: "Confirm scan" },
+    "step-results": { index: 3, name: "View findings" }
   };
 
   function gotoStep(id) {
     state.currentStep = id;
-    document.body.classList.toggle("landing-mode", id === "step-context" && !document.body.classList.contains("workflow-open"));
+    document.body.classList.toggle("landing-mode", id === "step-context");
     ANALYTICS.track("step_view", { step: id });
     $all(".step-section").forEach(function (s) { s.classList.toggle("active", s.id === id); });
     $all(".step-dot").forEach(function (d) {
@@ -126,11 +124,11 @@
       if (current) d.setAttribute("aria-current", "step");
       else d.removeAttribute("aria-current");
     });
-    var info = STEP_INFO[id] || STEP_INFO["step-context"];
+    var info = STEP_INFO[id] || STEP_INFO["step-upload"];
     var count = $("#mobile-step-count"), name = $("#mobile-step-name"), fill = $("#mobile-step-fill");
-    if (count) count.textContent = "Step " + info.index + " of 4";
+    if (count) count.textContent = "Step " + info.index + " of 3";
     if (name) name.textContent = info.name;
-    if (fill) fill.style.width = (info.index * 25) + "%";
+    if (fill) fill.style.width = (info.index / 3 * 100) + "%";
     updateGlobalBackButton(id);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -256,13 +254,8 @@
     var audienceStart = $("#btn-audience-start");
     function startWorkflow(source) {
       ANALYTICS.track("context_continue", { source: source });
-      document.body.classList.add("workflow-open");
-      document.body.classList.remove("landing-mode");
-      var details = $("#workflow-details");
-      if (details) details.setAttribute("aria-hidden", "false");
-      var target = $(".context-title");
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      if (target) target.focus({ preventScroll: true });
+      gotoStep("step-upload");
+      $("#step-upload h2").focus({ preventScroll: true });
     }
     if (heroStart) heroStart.addEventListener("click", function () { startWorkflow("hero_start"); });
     if (audienceStart) audienceStart.addEventListener("click", function () { startWorkflow("audience_section"); });
@@ -288,8 +281,9 @@
 
     $all('input[name="acctType"], input[name="holderType"]').forEach(function (r) {
       r.addEventListener("change", function () {
-        state.ctx.accountType = ($('input[name="acctType"]:checked') || {}).value || "current";
+        if (r.name === "acctType") state.ctx.accountType = r.value;
         state.ctx.holderType = ($('input[name="holderType"]:checked') || {}).value || "individual";
+        updateAccountPrompt();
       });
     });
     var bankSel = $("#bank-profile");
@@ -313,10 +307,28 @@
     $("#salaryAccount").addEventListener("change", function (e) {
       state.ctx.salaryAccount = e.target.checked;
     });
-    $("#btn-context-next").addEventListener("click", function () {
-      ANALYTICS.track("context_continue", { accountType: state.ctx.accountType, holderType: state.ctx.holderType, salaryAccount: state.ctx.salaryAccount, bankId: state.ctx.bankId || "other" });
-      gotoStep("step-upload");
-    });
+  }
+
+  function updateAccountPrompt() {
+    var type = state.ctx.accountType;
+    $("#account-summary").textContent = type
+      ? "Account details · " + type + " · " + state.ctx.holderType
+      : "Choose account type";
+    if (!type) $("#audit-account").open = true;
+    $("#btn-run-audit").disabled = !type || !state.txns || !state.txns.length || $("#scan-status").classList.contains("bad");
+  }
+
+  function prepareAccountDetails(type) {
+    state.ctx.accountType = type;
+    state.ctx.holderType = "individual";
+    state.ctx.salaryAccount = false;
+    $("#salaryAccount").checked = false;
+    setBankProfile("other", false);
+    $("#bank-search").value = "";
+    renderBankOptions("");
+    $("#audit-account").open = false;
+    $all('input[name="acctType"]').forEach(function (radio) { radio.checked = radio.value === type; });
+    $all('input[name="holderType"]').forEach(function (radio) { radio.checked = radio.value === "individual"; });
   }
 
   function populateBankProfiles() {
@@ -356,7 +368,7 @@
     if (!button) return;
     var count = savedReportItems().length;
     button.hidden = count === 0;
-    button.textContent = count === 1 ? "View paid report" : "View paid reports (" + count + ")";
+    button.textContent = count === 1 ? "Restore paid report" : "Restore paid reports (" + count + ")";
   }
 
   function renderSavedReportsList() {
@@ -375,7 +387,7 @@
   }
 
   function openSavedReport(fingerprint, button) {
-    var status = $("#saved-reports-status");
+    var status = button && button.id === "btn-open-legacy-report" ? $("#restore-status") : $("#saved-reports-status");
     if (!PAYWALL || !PAID_REPORTS || !fingerprint) return;
     if (button) button.disabled = true;
     if (status) { status.className = "scan-status"; status.textContent = "Checking saved payment…"; }
@@ -403,7 +415,7 @@
       $("#integrity-banner").className = "integrity ok";
       $("#integrity-banner").innerHTML = "<strong>Saved audit copy:</strong> the paid findings and cross-checks were restored from this browser. Re-scan the original statement only if you need the complete transaction ledger or want to change classifications.";
       if (state.audit.rulesVersion !== RULES.metadata.version) {
-        $("#integrity-banner").innerHTML += " This saved report may use older charge rules. Re-scan the same statement to check the latest CBN rules using your existing receipt.";
+        $("#integrity-banner").innerHTML += " This copy shows the rules used when the audit was saved.";
       }
       $("#report-read-details").open = false;
       $all(".tab-btn").forEach(function (tab) { tab.classList.toggle("on", tab.getAttribute("data-tab") === "findings"); });
@@ -530,7 +542,7 @@
     var allProfiles = BANKS.list();
     var profiles = q.length >= 3 ? filterBankProfiles(q) : [];
     sel.innerHTML = allProfiles.map(function (p) {
-      return '<option value="' + p.id + '"' + (p.id === current ? " selected" : "") + '>' + REPORT.esc(p.name) + (p.confidence && p.id !== "other" ? " — " + REPORT.esc(p.confidence) : "") + '</option>';
+      return '<option value="' + p.id + '"' + (p.id === current ? " selected" : "") + '>' + REPORT.esc(p.name) + '</option>';
     }).join("");
     var results = $("#bank-search-results");
     if (results) {
@@ -559,8 +571,8 @@
 
   /* ---------------- step 2: upload ---------------- */
   function loadDemo() {
-    document.body.classList.add("workflow-open");
-    document.body.classList.remove("landing-mode");
+    prepareAccountDetails("current");
+    state.ctx.overrides = {};
     ANALYTICS.track("demo_started", { source: "demo" });
     state.rows = PARSER.parseCSVText(DEMO_CSV);
     state.source = "demo"; state.fileName = "demo_statement.csv";
@@ -657,6 +669,7 @@
       state.sheetCount = res.sheetCount || null;
       ANALYTICS.track("file_read_success", { fileType: ANALYTICS.fileType(file && file.name), source: res.source, rowCount: res.rows.length, pageCount: res.pageCount || 0, sheetCount: res.sheetCount || 0 });
       state.ctx.overrides = {};
+      prepareAccountDetails(null);
       buildMappingUI();
       scan.hide();
       gotoStep("step-mapping");
@@ -742,6 +755,13 @@
 
     // everything ABOVE the chosen header row is the hero/summary section
     state.meta = PARSER.extractStatementMeta(rows, headerRow);
+    if (!state.ctx.accountType && state.meta && state.meta.accountTypeRaw) {
+      var type = String(state.meta.accountTypeRaw).trim().match(/\b(domiciliary|savings?|current)\b/i);
+      if (type) {
+        state.ctx.accountType = type[1].toLowerCase() === "saving" ? "savings" : type[1].toLowerCase();
+        $all('input[name="acctType"]').forEach(function (radio) { radio.checked = radio.value === state.ctx.accountType; });
+      }
+    }
     detectBankFromStatement(rows, headerRow);
     renderMetaCard();
     renderHeaderPicker(rows, headerRow, !!det);
@@ -890,7 +910,7 @@
         '<p class="meta-note">These figures are used below as an independent checksum: the parsed transactions must add up to the statement\'s own totals before the audit is trusted.</p>';
     } else box.style.display = "none";
 
-    if (meta.accountType && meta.accountType !== state.ctx.accountType) {
+    if (meta.accountTypeRaw && meta.accountType && state.ctx.accountType && meta.accountType !== state.ctx.accountType) {
       hint.style.display = "";
       hint.innerHTML = '<span>⚠ The statement\'s header says this is a <strong>' + meta.accountType.toUpperCase() +
         '</strong> account, but you selected <strong>' + state.ctx.accountType.toUpperCase() +
@@ -901,6 +921,7 @@
         var radio = document.querySelector('input[name="acctType"][value="' + meta.accountType + '"]');
         if (radio) radio.checked = true;
         renderMetaCard();
+        updateAccountPrompt();
       });
     } else hint.style.display = "none";
   }
@@ -971,6 +992,7 @@
     status.textContent = level === "bad" ? "Correct column mapping." : review ? "Review required — check details." :
       (state.txns || []).length + " transactions · Ready";
     if (review) setScanDetails(true);
+    updateAccountPrompt();
   }
 
   function renderDifferenceLocator(result) {
@@ -1194,6 +1216,7 @@
     // A new or re-run audit must prove its own fingerprint before any prior
     // in-memory unlock can expose paid details.
     state.fingerprint = null;
+    state.legacyReceiptKey = null;
     // engine annotates txns in place; give it fresh shallow copies
     var txns = state.txns.map(function (t, i) {
       return { index: i, date: t.date, narration: t.narration, reference: t.reference, debit: t.debit, credit: t.credit, balance: t.balance };
@@ -1313,6 +1336,7 @@
           applyGate();
           $("#monetization-panel").scrollIntoView({ behavior: "smooth", block: "start" });
         }, updateTrialGate);
+        showLegacyReceipt();
       }
       return;
     }
@@ -1358,12 +1382,44 @@
   function resolveUnlock() {
     if (!PAYWALL) return;
     var audit = state.audit;
-    PAYWALL.fingerprint(audit).then(function (fp) {
+    PAYWALL.fingerprint(state.auditTxns).then(function (fp) {
       if (state.audit !== audit) return;
       state.fingerprint = fp;
       if (PAYWALL.isUnlocked(fp)) { applyGate(); return; }
-      return PAYWALL.restore(fp).then(function () { if (state.audit === audit) applyGate(); });
-    }).catch(function () { /* stay locked */ });
+      return PAYWALL.restore(fp).then(function (paid) {
+        return paid ? null : PAYWALL.legacyReceiptKey(audit);
+      }).then(function (legacyKey) {
+        if (state.audit !== audit) return;
+        state.legacyReceiptKey = legacyKey;
+        applyGate();
+      });
+    }).catch(function () {
+      if (state.audit !== audit) return;
+      var status = $("#restore-status");
+      if (status) {
+        status.hidden = false;
+        status.textContent = "Use a secure connection to unlock this report.";
+      }
+    });
+  }
+
+  function showLegacyReceipt() {
+    var key = state.legacyReceiptKey;
+    if (!key) return;
+    var status = $("#restore-status");
+    status.hidden = false;
+    status.textContent = "This browser has an older receipt for the same date range and row count. Check the saved report before making another payment.";
+    if (!PAID_REPORTS || !PAID_REPORTS.load(key)) {
+      status.textContent += " If this is the same statement, keep your payment confirmation and contact CheckAm support.";
+      return;
+    }
+    var button = document.createElement("button");
+    button.type = "button";
+    button.id = "btn-open-legacy-report";
+    button.className = "btn btn-ghost paywall-cta";
+    button.textContent = "Open older paid report";
+    button.addEventListener("click", function () { openSavedReport(key, button); });
+    status.after(button);
   }
 
   function updateTrialGate() {

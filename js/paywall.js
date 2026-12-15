@@ -75,38 +75,38 @@
     }
   }
 
-  /* ---------------- statement fingerprint ----------------
-   * Identifies *which* statement was paid for, so one payment unlocks one
-   * statement. Built only from the period and the transaction count — no
-   * narrations, balances, names or account numbers — then hashed, so the
-   * value that reaches the server is non-reversible and carries no content.
-   * The inputs are chosen to survive a re-audit: reclassifying a charge
-   * changes the refund total, but not the period or the row count. */
-  function fingerprint(audit) {
-    var s = (audit && audit.summary) || {};
-    var p = s.period || {};
-    var basis = [
-      p.from ? new Date(p.from).toISOString().slice(0, 10) : "?",
-      p.to ? new Date(p.to).toISOString().slice(0, 10) : "?",
-      s.txnCount || 0
-    ].join("|");
-
-    if (global.crypto && global.crypto.subtle) {
-      return global.crypto.subtle
-        .digest("SHA-256", new TextEncoder().encode(basis))
-        .then(function (buf) {
-          return Array.prototype.map
-            .call(new Uint8Array(buf), function (b) { return ("0" + b.toString(16)).slice(-2); })
-            .join("");
-        });
+  /* Send only a SHA-256 digest. Audit settings and parser row positions do
+   * not define the purchased statement. Duplicate rows retain multiplicity. */
+  function fingerprint(txns) {
+    if (!Array.isArray(txns) || !txns.length || !global.crypto || !global.crypto.subtle) {
+      return Promise.reject(new Error("A secure connection is required to identify this statement."));
     }
-    /* crypto.subtle needs a secure context; on plain http:// during local
-     * testing we fall back to a non-cryptographic digest of the same basis.
-     * The server treats any malformed value as "no fingerprint". */
-    var h = 0;
-    for (var i = 0; i < basis.length; i++) { h = ((h << 5) - h + basis.charCodeAt(i)) | 0; }
-    var hex = (h >>> 0).toString(16);
-    return Promise.resolve(new Array(65 - hex.length).join("0") + hex);
+    function clean(value) {
+      return String(value == null ? "" : value).normalize("NFKC").trim().replace(/\s+/g, " ").toUpperCase();
+    }
+    function cents(value) { return Number.isFinite(value) ? Math.round(value * 100) : null; }
+    var ledger = txns.map(function (t) {
+      var d = t.date;
+      var day = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
+      return JSON.stringify([day, cents(t.debit), cents(t.credit), cents(t.balance), clean(t.reference), clean(t.narration)]);
+    }).sort();
+    return sha256(JSON.stringify(["checkam-ledger-v2", ledger]));
+  }
+
+  function sha256(value) {
+    return global.crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))
+      .then(function (buf) {
+        return Array.from(new Uint8Array(buf), function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+      });
+  }
+
+  function legacyReceiptKey(audit) {
+    if (!Object.keys(readReceipts()).length) return Promise.resolve(null);
+    var s = audit.summary, p = s.period;
+    function iso(date) { return date ? new Date(date).toISOString().slice(0, 10) : "?"; }
+    return sha256([iso(p.from), iso(p.to), s.txnCount || 0].join("|")).then(function (key) {
+      return readReceipts()[key] ? key : null;
+    });
   }
 
   /* ---------------- server calls ---------------- */
@@ -333,7 +333,13 @@
         '<span class="lock-amt">' + (g.excess > 0 ? fmtN(g.excess) : "—") + "</span>" +
         "</li>";
     }).join("");
-    return '<ul class="lock-list">' + rows + "</ul>" +
+    var example = (audit.findings || []).find(function (f) { return f.verdict === "violation"; }) ||
+      (audit.findings || []).find(function (f) { return f.verdict === "review"; });
+    var evidence = example ? '<div class="charge-example"><strong>Example finding · ' + esc(example.typeName) +
+      '</strong><p>' + fmtN(example.charged) + ' charged' +
+      (example.allowed != null ? ' · ' + fmtN(example.allowed) + ' allowed' : ' · Needs review') +
+      '</p><p class="muted">' + esc(example.citation) + '</p></div>' : '';
+    return evidence + '<ul class="lock-list">' + rows + "</ul>" +
       '<p class="muted lock-foot">Each line above unlocks into the individual charges behind it — the date, the narration on your statement, the arithmetic that proves the excess, and the CBN provision it breaches.</p>';
   }
 
@@ -364,12 +370,15 @@
         '<h3 id="paywall-title">Unlock full report</h3>' +
         '<details class="info-disclosure"><summary>Why unlock?</summary>' +
         '<p>' + (proven > 0
-          ? "Checkam found " + fmtN(proven) + " in charges it can prove breach CBN rules" +
+          ? "Checkam estimated " + fmtN(proven) + " in overcharges under the applicable rules" +
             (review > 0 ? ", and a further " + fmtN(review) + " that needs review" : "") + "."
-          : "Checkam has read and reconciled your statement." ) +
-          " The full report names every charge, shows the arithmetic, and cites the rule it breaks — that is what you need to claim it back.</p></details>" +
+          : "The audit is ready." ) +
+          " The full report shows charge details, calculations and applicable rules.</p></details>" +
       "</div>" +
 
+      '<details class="paywall-preview info-disclosure"><summary>View charge preview</summary>' +
+        renderTeaser(audit) +
+      "</details>" +
       '<div class="paywall-grid">' +
         '<div class="paywall-buy">' +
           '<div class="paywall-price">' + esc(priceLine) + "</div>" +
@@ -385,7 +394,7 @@
           '<input id="report-trial-code" maxlength="40" required autocomplete="off" spellcheck="false">' +
           '<button class="btn btn-ghost paywall-cta" type="submit">Redeem code</button>' +
           '<p data-trial-status role="status"></p></form></details>' +
-          '<details class="info-disclosure"><summary>Restore help</summary><p class="paywall-note">After payment, Checkam saves the audit findings in this browser and adds View paid reports to the opening screen. If that local copy is unavailable, re-scan the original statement and use this receipt check. Another device or cleared browser data cannot restore the local copy yet.</p></details>' +
+          '<details class="info-disclosure"><summary>Restore help</summary><p class="paywall-note">After payment, Checkam saves the audit findings in this browser and adds Restore paid reports to the opening screen. If that local copy is unavailable, re-scan the original statement and use this receipt check. Another device or cleared browser data cannot restore the local copy yet.</p></details>' +
           '<label for="payment-email">Receipt email</label>' +
           '<input id="payment-email" type="email" autocomplete="email" required placeholder="you@example.com">' +
           '<button class="btn btn-primary paywall-cta" id="btn-unlock-report" type="button"' + (paymentsLive() ? "" : " disabled") + '>Unlock full report — ' + esc(priceLine) + "</button>" +
@@ -406,10 +415,6 @@
         "</details>" +
 
       "</div>" +
-
-      '<details class="paywall-preview info-disclosure"><summary>View charge preview</summary>' +
-        renderTeaser(audit) +
-      "</details>" +
       "</section>";
   }
 
@@ -569,6 +574,7 @@
 
   var PAYWALL = {
     fingerprint: fingerprint,
+    legacyReceiptKey: legacyReceiptKey,
     isUnlocked: isUnlocked,
     trialActive: trialActive,
     trialEndLabel: trialEndLabel,
@@ -587,9 +593,11 @@
       mountEl.innerHTML = renderPanel(audit, ctx, receipt && receipt.quote);
       var btn = document.getElementById("btn-unlock-report");
       if (btn) {
+        if (!fp) btn.disabled = true;
         btn.addEventListener("click", function () { startCheckout(audit, ctx, fp); });
       }
       var restoreBtn = document.getElementById("btn-restore-access");
+      if (restoreBtn && !fp) restoreBtn.disabled = true;
       if (restoreBtn) restoreBtn.addEventListener("click", function () { restoreAccess(fp, onUnlock, version); });
       bindTrialForm(document.getElementById("report-trial-form"), onTrialChange || onUnlock);
       track("paywall_shown", {

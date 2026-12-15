@@ -29,11 +29,11 @@
   function renderSummary(audit) {
     var s = audit.summary;
     var aggViolations = audit.aggregates.filter(function (a) { return a.verdict === "violation"; }).length;
+    var reviewCount = (s.counts.review || 0) + audit.aggregates.filter(function (a) { return a.verdict === "review"; }).length;
     return '' +
-      card("refund", "Refund you can claim", fmtN(s.refundDue), (s.counts.violation + aggViolations) + " proven violation(s) — every kobo backed by CBN arithmetic") +
-      card("charges", "Total bank charges found", fmtN(s.totalCharges), s.chargeCount + " charge lines out of " + s.txnCount + " transactions") +
-      card("review", "Potential refund — review", fmtN(s.underReview || 0), (s.counts.review || 0) + " charge line(s) the auditor refuses to guess about") +
-      card("ok", "Verified compliant", String((s.counts.compliant || 0)), "charges proven within CBN caps");
+      card("refund", "Estimated overcharge", fmtN(s.refundDue), counted(s.counts.violation + aggViolations, "finding") + " under applicable rules") +
+      card("review", "Needs review", String(reviewCount), fmtN(s.underReview || 0) + " in individual charges to verify, plus any cross-checks shown in the analysis") +
+      card("charges", "Total fees", fmtN(s.totalCharges), s.chargeCount + " charge lines across " + s.txnCount + " transactions");
 
     function card(kind, title, big, sub) {
       return '<details class="sum-card sum-' + kind + '"><summary><span class="sum-title">' + esc(title) + '</span>' +
@@ -88,7 +88,10 @@
       (findingCounts.advisory / findingTotal * 25) -
       Math.min(20, excludedRows / rawRows * 400) - readPenalty);
 
-    var duplicateRisk = clampScore(100 - Math.min(80, duplicateRows / rawRows * 400));
+    var possibleDuplicates = aggregates.filter(function (item) {
+      return item.kind === "possible_duplicate" || /^repeat-ref-/.test(item.id || "");
+    }).length;
+    var duplicateRisk = clampScore(100 - Math.min(80, possibleDuplicates * 12));
     var complianceRisk = clampScore(100 -
       ((counts.violation * 100 + counts.review * 50 + counts.advisory * 15) / checkTotal));
     var unexplainedDeductions = clampScore(100 -
@@ -112,7 +115,7 @@
       { key: "clarity", label: "Charge clarity", score: chargeClarity,
         detail: counted(findingCounts.review, "charge line") + (findingCounts.review === 1 ? " needs" : " need") + " review; " + counted(excludedRows, "unreadable row") + (excludedRows === 1 ? " was" : " were") + " excluded." + readDetail },
       { key: "duplicates", label: "Duplicate risk", score: duplicateRisk,
-        detail: counted(duplicateRows, "duplicate statement row") + (duplicateRows === 1 ? " was" : " were") + " detected and merged before the audit." },
+        detail: counted(possibleDuplicates, "possible duplicate deduction group") + " found in the audit. Scan cleanup merged " + counted(duplicateRows, "repeated PDF row") + "." },
       { key: "compliance", label: "CBN compliance risk", score: complianceRisk,
         detail: counted(counts.violation, "violation") + ", " + counted(counts.review, "review item") + ", and " + counted(counts.compliant, "compliant check") + "." },
       { key: "deductions", label: "Unexplained deductions", score: unexplainedDeductions,
@@ -612,7 +615,9 @@
         '<strong>' + esc(a.title) + '</strong>' +
         (a.excess ? '<span class="agg-amt">' + fmtN(a.excess) + ' refundable</span>' : "") + "</div>" +
         '<p>' + esc(a.detail) + '</p>' +
-        '<p class="cite">' + esc(a.citation) + '</p></div>';
+        '<p class="cite">' + esc(a.citation) + '</p>' +
+        (a.evidence || []).map(function (txn) { return '<p class="cite">' + evidenceText(txn) + '</p>'; }).join("") +
+        renderDraft(a.draft) + '</div>';
     }).join("");
   }
 
@@ -634,11 +639,28 @@
         '<span class="f-toggle" aria-hidden="true"></span>' +
         '</summary>' +
         '<div class="f-body">' +
-        '<div class="f-detail-row"><span class="f-detail-label">Why flagged</span><p class="f-reason">' + esc(f.reason) + '</p></div>' +
+        '<div class="f-detail-row"><span class="f-detail-label">Finding</span><p class="f-reason">' + esc(f.reason) + '</p></div>' +
+        (f.related ? '<div class="f-detail-row"><span class="f-detail-label">Matched transfer</span><p>' + evidenceText(f.related) + '</p></div>' : '') +
+        (f.reversal ? '<div class="f-detail-row"><span class="f-detail-label">Reversal credit</span><p>' + evidenceText(f.reversal) + '</p></div>' : '') +
         (f.math ? '<div class="f-detail-row"><span class="f-detail-label">Calculation</span><p class="f-math">' + esc(f.math) + '</p></div>' : "") +
         '<div class="f-detail-row"><span class="f-detail-label">CBN basis</span><p class="cite">' + esc(f.citation) + '</p></div>' +
-        '</div></details>';
+        renderDraft(f.draft) + '</div></details>';
     }).join("") + '</div>';
+  }
+
+  function evidenceText(txn) {
+    return fmtDate(txn.date) + ' · ' + fmtN(txn.amount) + ' · ' + esc(txn.narration) + (txn.reference ? ' · Ref ' + esc(txn.reference) : '');
+  }
+
+  function renderDraft(comparison) {
+    if (!comparison) return '';
+    var rules = typeof module !== "undefined" && module.exports ? require("./rules.js") : global.CBN_RULES;
+    var source = rules.draft.publication;
+    var outcome = comparison.aboveProposedCap ? "Above proposed cap" : "Within proposed cap";
+    return '<div class="f-detail-row"><span class="f-detail-label">April 2026 draft comparison</span><p>' + outcome +
+      ' · Proposed cap ' + fmtN(comparison.cap) + ' · Compared amount ' + fmtN(comparison.charged) +
+      '. Proposal only. The audit finding uses the rules in force. ' + esc(comparison.note) +
+      ' <a target="_blank" rel="noopener noreferrer" href="' + esc(source.url) + '#page=' + comparison.page + '">Draft §' + esc(comparison.clause) + '</a></p></div>';
   }
 
   /* ---------------- all-transactions tab (with reclassify) ---------------- */
@@ -786,7 +808,7 @@
       '<div><strong>Account type:</strong> ' + esc(ctx.accountType) + " (" + esc(ctx.holderType) + (ctx.salaryAccount ? ", salary account" : "") + ")</div>" +
       (audit.bankProfile ? '<div><strong>Bank profile:</strong> ' + esc(audit.bankProfile.name) + ' — ' + esc(audit.bankProfile.confidence) + ' (' + esc(audit.bankProfile.sourceLabel || 'CBN baseline') + ')</div>' : '') +
       '<div><strong>Transactions:</strong> ' + s.txnCount + " &nbsp; <strong>Charge lines:</strong> " + s.chargeCount + "</div>" +
-      '<div><strong>Audited against:</strong> CBN Guide to Charges plus selected bank tariff presentation where captured. The CBN ceiling determines regulatory findings. A lower published bank price may warrant a separate check.</div>' +
+      '<div><strong>Audited against:</strong> Rules in force on the transaction date. Bank tariffs and April 2026 draft proposals appear as comparisons where applicable.</div>' +
       renderCbnSources(rules.publications) +
       '<div><strong>Audit rules version:</strong> ' + esc(audit.rulesVersion || 'Earlier saved audit') + ' &nbsp; <strong>Reference reviewed:</strong> ' + esc(rulesMeta.lastReviewed) + '</div>' +
       (audit.bankProfile && audit.bankProfile.notes && audit.bankProfile.notes.length ? '<div><strong>Bank-source note:</strong> ' + esc(audit.bankProfile.notes.join(' ')) + '</div>' : '') +
@@ -797,7 +819,8 @@
     return '<details class="info-disclosure"><summary>Official regulatory sources</summary><ul>' +
       Object.values(publications).map(function (source) {
         return '<li><a href="' + esc(source.url) + '" target="_blank" rel="noopener noreferrer">' +
-          esc(source.title) + '</a> (' + esc(source.reference) + '; effective ' + esc(source.effectiveFrom) + ')</li>';
+          esc(source.title) + '</a> (' + esc(source.reference) + ' · ' +
+          (source.status === "draft" ? 'proposal published ' + esc(source.publishedOn) : 'effective ' + esc(source.effectiveFrom)) + ')</li>';
       }).join("") + '</ul></details>';
   }
 
