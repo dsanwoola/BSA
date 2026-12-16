@@ -15,6 +15,7 @@ Thumbs.db
 # Local dependencies, deployment logs, and credentials must never be published.
 **/node_modules/
 .firebase/
+functions/complaint-kit.js
 *-debug.log
 **/.env
 **/.env.*

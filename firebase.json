@@ -1,6 +1,7 @@
 {
   "functions": {
-    "source": "functions"
+    "source": "functions",
+    "predeploy": ["node functions/prepare.js"]
   },
   "hosting": {
     "public": ".",
@@ -30,6 +31,10 @@
       "*.patch"
     ],
     "rewrites": [
+      {
+        "source": "/api/complaints",
+        "function": { "functionId": "submitComplaint", "region": "europe-west1" }
+      },
       {
         "source": "/api/trial",
         "function": { "functionId": "trialAccess", "region": "europe-west1" }

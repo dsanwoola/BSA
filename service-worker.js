@@ -1,11 +1,11 @@
 "use strict";
 
-var CACHE_NAME = "checkam-static-v100";
+var CACHE_NAME = "checkam-static-v101";
 var CORE_ASSETS = [
   "/",
   "/index.html",
   "/manifest.webmanifest",
-  "/css/app.css?v=100",
+  "/css/app.css?v=101",
   "/assets/checkam-logo.png",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
@@ -16,23 +16,26 @@ var CORE_ASSETS = [
   "/vendor/pdf.min.js",
   "/vendor/pdf.worker.min.js",
   "/vendor/docx-9.6.1.js",
-  "/js/cbn-charges.js?v=100",
-  "/js/rules.js?v=100",
-  "/js/bank-profiles.js?v=100",
-  "/js/patterns.js?v=100",
-  "/js/engine.js?v=100",
-  "/js/parser.js?v=100",
-  "/js/report.js?v=100",
-  "/js/account-detector.js?v=100",
-  "/js/account-detector-integration.js?v=100",
-  "/js/analytics.js?v=100",
-  "/js/analytics-enhanced.js?v=100",
-  "/js/pricing.js?v=100",
-  "/js/paywall.js?v=100",
-  "/js/paid-reports.js?v=100",
-  "/js/complaint-tracker.js?v=100",
-  "/js/word-export.js?v=100",
-  "/js/app.js?v=100"
+  "/js/cbn-charges.js?v=101",
+  "/js/rules.js?v=101",
+  "/js/bank-profiles.js?v=101",
+  "/js/patterns.js?v=101",
+  "/js/charge-evidence.js?v=101",
+  "/js/engine.js?v=101",
+  "/js/parser.js?v=101",
+  "/js/report.js?v=101",
+  "/js/account-detector.js?v=101",
+  "/js/account-detector-integration.js?v=101",
+  "/js/analytics.js?v=101",
+  "/js/analytics-enhanced.js?v=101",
+  "/js/pricing.js?v=101",
+  "/js/paywall.js?v=101",
+  "/js/paid-reports.js?v=101",
+  "/js/complaint-tracker.js?v=101",
+  "/js/word-export.js?v=101",
+  "/js/complaint-kit.js?v=101",
+  "/js/bank-care.js?v=101",
+  "/js/app.js?v=101"
 ];
 
 self.addEventListener("install", function (event) {

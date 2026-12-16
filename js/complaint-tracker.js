@@ -70,6 +70,7 @@
     var allowed = ["resolved", "partly_resolved", "not_resolved"];
     return {
       date: validDate(value.date),
+      refund: Number.isFinite(Number(value.refund)) ? Math.max(0, Number(value.refund)) : 0,
       status: allowed.indexOf(value.status) >= 0 ? value.status : "",
       reference: cleanText(value.reference, 120),
       notes: cleanText(value.notes, 3000)
@@ -88,6 +89,11 @@
       submittedAt: cleanText(value.submittedAt, 40),
       reminderDownloadedAt: cleanText(value.reminderDownloadedAt, 40),
       escalationGeneratedAt: cleanText(value.escalationGeneratedAt, 40),
+      submissions: (Array.isArray(value.submissions) ? value.submissions : []).slice(-20).map(function (item) {
+        return { recipient: cleanText(item.recipient, 160), status: cleanText(item.status, 20),
+          bankId: cleanText(item.bankId, 32), requestId: cleanText(item.requestId, 32),
+          sentAt: cleanText(item.sentAt, 40), createdAt: cleanText(item.createdAt, 40) };
+      }),
       response: normaliseResponse(value.response),
       updatedAt: Number(value.updatedAt) || Date.now()
     };

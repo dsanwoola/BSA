@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="Checkam">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=100">
+<link rel="stylesheet" href="css/app.css?v=101">
 <link rel="icon" type="image/png" href="/icons/icon-192.png">
 <script>
   (function () {
@@ -212,6 +212,7 @@
         </div>
       </div>
 
+      <label class="care-product">Account product (optional)<input id="account-product" maxlength="80" autocomplete="off" placeholder="As printed on your statement"></label>
       <div class="choice-group">
         <div class="lbl">Bank / tariff profile</div>
         <details class="info-disclosure help-link"><summary>Bank profile help</summary><div class="disclosure-body"><p class="choice-help">Pick the bank if you know it. Checkam still applies the CBN Guide first, then compares against that bank's captured online tariff presentation where available.</p></div></details>
@@ -289,7 +290,7 @@
       <details class="info-disclosure"><summary>Statement health score</summary><div id="health-score"></div></details>
 
       <details class="info-disclosure" id="paid-analysis"><summary>View full analysis</summary><div class="disclosure-body">
-      <details class="info-disclosure"><summary>View cross-checks</summary>
+      <details class="info-disclosure"><summary>Cross-checks and reversals</summary>
       <p class="sec-sub">Rules that cannot be judged one charge at a time — recomputed across the whole statement: the ₦1/mille maintenance cap from your actual turnover, levy counts against qualifying transfers, monthly ATM allowances and quarterly card fees.</p>
       <div id="aggregates"></div></details>
 
@@ -314,6 +315,7 @@
         <div class="map-scroll" id="all-txns"></div>
       </div>
 
+      <div id="bank-care" class="no-print"></div>
       <section class="complaint-tracker no-print" id="complaint-tracker" aria-labelledby="complaint-tracker-title" hidden></section>
 
       </div></details>
@@ -326,6 +328,7 @@
       </div>
     </div>
   </section>
+  <details class="info-disclosure care-directory no-print"><summary>Bank customer care</summary><div class="care-form" id="care-directory"></div></details>
   </main>
 
   <!-- scanning overlay -->
@@ -396,7 +399,7 @@
 
   <footer>
     <details class="info-disclosure" ><summary>Privacy & limitations</summary><div class="disclosure-body"><p><strong>Checkam</strong> checks selected charges against documented CBN rules and fee guidance. A flagged transaction is not automatically an unlawful charge; confirm findings with your bank and the cited source.</p>
-    <p class="no-print">Independent informational tool—not a bank, financial adviser or law firm. Results do not guarantee errors, refunds or recoveries. Your statement is analysed on your device and is not uploaded or stored.</p>
+    <p class="no-print">Independent informational tool—not a bank, financial adviser or law firm. Results do not guarantee errors, refunds or recoveries. Your statement file stays on your device. If you approve a complaint, CheckAm sends your message and any selected audit PDF through AgentMail to the bank.</p>
     <p class="company-mark no-print">A product of Neighbours NG Technologies Ltd.</p></div></details>
   </footer>
 </div>
@@ -404,22 +407,25 @@
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="vendor/pdf.min.js"></script>
 <script src="vendor/pdf.worker.min.js"></script>
-<script src="js/cbn-charges.js?v=100"></script>
-<script src="js/rules.js?v=100"></script>
-<script src="js/bank-profiles.js?v=100"></script>
-<script src="js/patterns.js?v=100"></script>
-<script src="js/engine.js?v=100"></script>
-<script src="js/parser.js?v=100"></script>
-<script src="js/report.js?v=100"></script>
-<script src="js/account-detector.js?v=100"></script>
-<script src="js/account-detector-integration.js?v=100"></script>
-<script src="js/analytics.js?v=100"></script>
-<script src="js/analytics-enhanced.js?v=100"></script>
-<script src="js/pricing.js?v=100"></script>
-<script src="js/paywall.js?v=100"></script>
-<script src="js/paid-reports.js?v=100"></script>
-<script src="js/complaint-tracker.js?v=100"></script>
-<script src="js/word-export.js?v=100"></script>
-<script src="js/app.js?v=100"></script>
+<script src="js/cbn-charges.js?v=101"></script>
+<script src="js/rules.js?v=101"></script>
+<script src="js/bank-profiles.js?v=101"></script>
+<script src="js/patterns.js?v=101"></script>
+<script src="js/charge-evidence.js?v=101"></script>
+<script src="js/engine.js?v=101"></script>
+<script src="js/parser.js?v=101"></script>
+<script src="js/report.js?v=101"></script>
+<script src="js/account-detector.js?v=101"></script>
+<script src="js/account-detector-integration.js?v=101"></script>
+<script src="js/analytics.js?v=101"></script>
+<script src="js/analytics-enhanced.js?v=101"></script>
+<script src="js/pricing.js?v=101"></script>
+<script src="js/paywall.js?v=101"></script>
+<script src="js/paid-reports.js?v=101"></script>
+<script src="js/complaint-tracker.js?v=101"></script>
+<script src="js/word-export.js?v=101"></script>
+<script src="js/complaint-kit.js?v=101"></script>
+<script src="js/bank-care.js?v=101"></script>
+<script src="js/app.js?v=101"></script>
 </body>
 </html>

@@ -465,4 +465,5 @@ const flwRouter = onRequest(
   }
 );
 
-module.exports = { payQuote, payVerify, payStatus, flwWebhook, flwRouter, fulfil, cleanEmail, ALLOWED_ORIGINS };
+module.exports = { payQuote, payVerify, payStatus, flwWebhook, flwRouter, fulfil, cleanEmail, ALLOWED_ORIGINS,
+  validTxRef, ownsOrder, receiptExpired };

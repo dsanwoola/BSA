@@ -44,6 +44,7 @@
   function safeContext(ctx) {
     ctx = ctx || {};
     return {
+      product: ctx.product || "",
       accountType: ctx.accountType || "current",
       holderType: ctx.holderType || "individual",
       salaryAccount: !!ctx.salaryAccount,

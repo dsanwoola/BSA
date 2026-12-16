@@ -5,7 +5,7 @@
 (function () {
   "use strict";
 
-  var APP_BUILD = 100; // shown in the header so stale cached code is obvious
+  var APP_BUILD = 101; // shown in the header so stale cached code is obvious
   window.BSA_BUILD = APP_BUILD;
   var ANALYTICS = window.BSA_ANALYTICS || { track: function () {}, flush: function () {}, fileType: function () { return "unknown"; } };
 
@@ -304,6 +304,10 @@
       if (!result) return;
       chooseBankSearchResult(result.getAttribute("data-bank-id"));
     });
+    $("#account-product").addEventListener("input", function (e) {
+      state.ctx.product = e.target.value.trim();
+      updateAccountPrompt();
+    });
     $("#salaryAccount").addEventListener("change", function (e) {
       state.ctx.salaryAccount = e.target.checked;
     });
@@ -312,7 +316,7 @@
   function updateAccountPrompt() {
     var type = state.ctx.accountType;
     $("#account-summary").textContent = type
-      ? "Account details · " + type + " · " + state.ctx.holderType
+      ? (state.ctx.product || type) + " · " + state.ctx.holderType + " · Edit"
       : "Choose account type";
     if (!type) $("#audit-account").open = true;
     $("#btn-run-audit").disabled = !type || !state.txns || !state.txns.length || $("#scan-status").classList.contains("bad");
@@ -320,6 +324,7 @@
 
   function prepareAccountDetails(type) {
     state.ctx.accountType = type;
+    state.ctx.product = "";
     state.ctx.holderType = "individual";
     state.ctx.salaryAccount = false;
     $("#salaryAccount").checked = false;
@@ -459,7 +464,7 @@
   function saveComplaint(patch) {
     if (!COMPLAINTS || !state.fingerprint) return false;
     patch = Object.assign({
-      bankName: complaintBankName(),
+      bankName: COMPLAINTS.load(state.fingerprint)?.bankName || complaintBankName(),
       refundDue: state.audit && state.audit.summary ? state.audit.summary.refundDue : 0
     }, patch || {});
     var saved = COMPLAINTS.save(state.fingerprint, patch);
@@ -476,7 +481,6 @@
   function renderComplaintTracker() {
     var host = $("#complaint-tracker");
     if (!host || !state.audit || !state.audit.summary || !state.fingerprint || !COMPLAINTS) return;
-    if (!(Number(state.audit.summary.refundDue) > 0)) { host.hidden = true; host.innerHTML = ""; return; }
     var journey = complaintJourney();
     var progress = COMPLAINTS.status(journey);
     var response = journey.response || {};
@@ -500,7 +504,7 @@
     host.hidden = false;
     host.innerHTML = '<div class="journey-head"><div><span class="eyebrow">Complaint tracker</span><h3 id="complaint-tracker-title">Your complaint journey</h3></div>' +
       '<span class="journey-progress">' + progress.completed + ' of 6 complete</span></div>' +
-      '<p class="journey-intro">Track the bank complaint, the two-week follow-up date and any response.</p>' +
+      '<p class="journey-intro">Refund recorded ' + REPORT.fmtN(response.refund || 0) + ' · Estimated outstanding ' + REPORT.fmtN(Math.max(0, journey.refundDue - (response.refund || 0))) + '.</p>' +
       '<div class="journey-steps">' +
       '<details class="journey-step"' + (current === 1 ? " open" : "") + '><summary>' + complaintStepSummary(1, "Generate bank complaint", letterDone, current === 1) + '</summary><div class="journey-body">' +
         '<button class="btn btn-primary" id="btn-complaint-letter" type="button">' + (letterDone ? "Open complaint letter" : "Generate complaint letter") + '</button></div></details>' +
@@ -518,9 +522,10 @@
         '<label for="bank-response-date">Response date</label><input id="bank-response-date" type="date" max="' + COMPLAINTS.todayIso() + '" value="' + REPORT.esc(response.date || "") + '">' +
         '<label for="bank-response-status">Outcome</label><select id="bank-response-status">' + statusOptions + '</select>' +
         '<label for="bank-response-reference">Bank reference</label><input id="bank-response-reference" type="text" maxlength="120" value="' + REPORT.esc(response.reference || "") + '" autocomplete="off">' +
+        '<label for="refund-received">Refund received (₦)</label><input id="refund-received" type="number" min="0" step="0.01" inputmode="decimal" value="' + (response.refund || 0) + '">' +
         '<label for="bank-response-notes">Response notes</label><textarea id="bank-response-notes" maxlength="3000" rows="4">' + REPORT.esc(response.notes || "") + '</textarea>' +
         '<button class="btn btn-primary" id="btn-save-bank-response" type="button">Save bank response</button><p class="field-status" id="bank-response-save-status" role="status"></p></div></details>' +
-      '</div><details class="help-link"><summary>Privacy and storage</summary><div class="disclosure-body"><p>Checkam stores this tracker in this browser. It does not upload the complaint record or the bank response. Save only a short response summary, not passwords, a PIN or full card details.</p></div></details>';
+      '</div><details class="help-link"><summary>Privacy and storage</summary><div class="disclosure-body"><p>Checkam stores this tracker in this browser. When you approve email submission, the message and selected attachment go through CheckAm and AgentMail to the bank. Submission status is recorded on the server. Save only a short response summary, not passwords, a PIN or full card details.</p></div></details>';
   }
 
   function refreshComplaintReminder() {
@@ -760,6 +765,16 @@
       if (type) {
         state.ctx.accountType = type[1].toLowerCase() === "saving" ? "savings" : type[1].toLowerCase();
         $all('input[name="acctType"]').forEach(function (radio) { radio.checked = radio.value === state.ctx.accountType; });
+      }
+    }
+    if (auto) {
+      var product = String(state.meta?.accountTypeRaw || "").split(/\b(?:account number|acct no|currency|branch|opening balance|statement period)\b/i)[0]
+        .replace(/\d{7,}/g, "").trim().slice(0, 80);
+      state.ctx.product = product;
+      $("#account-product").value = product;
+      if (/\b(?:SME|BUSINESS|CORPORATE|ENTERPRISE)\b/i.test(product)) {
+        state.ctx.holderType = "business";
+        $('input[name="holderType"][value="business"]').checked = true;
       }
     }
     detectBankFromStatement(rows, headerRow);
@@ -1008,6 +1023,11 @@
     function fmtValue(item, value) {
       return item.isCount ? String(Math.round(Math.abs(value))) : REPORT.fmtN(Math.abs(value));
     }
+    function describe(row) {
+      return REPORT.esc(where(row) + " · " + (row.narration || "No description") +
+        (row.reference ? " · " + row.reference : "") + " · " +
+        (row.debit ? "Debit " : "Credit ") + REPORT.fmtN(row.debit || row.credit || 0));
+    }
     var groups = [];
     if (result.balanceGaps.length) {
       groups.push('<section class="difference-group"><h5>Balance breaks</h5>' + result.balanceGaps.map(function (gap, index) {
@@ -1019,7 +1039,7 @@
         return '<details class="difference-item"' + (index === 0 ? " open" : "") + '><summary>' + REPORT.esc(summary) + '</summary><p>Between ' +
           REPORT.esc(where(gap.before)) + " and " + REPORT.esc(where(gap.after)) + ", the calculated balance is " +
           REPORT.esc(REPORT.fmtN(gap.expectedBalance)) + " but the PDF row shows " + REPORT.esc(REPORT.fmtN(gap.actualBalance)) +
-          ". This can mean " + REPORT.esc(alternatives) + ", or a misread running balance." + REPORT.esc(continuity) + "</p>" + matchedEvidence + "</details>";
+          ". This can mean " + REPORT.esc(alternatives) + ", or a misread running balance." + REPORT.esc(continuity) + "</p>" + matchedEvidence + "<p>" + describe(gap.before) + "</p><p>" + describe(gap.after) + "</p></details>";
       }).join("") + "</section>");
     }
     if (result.excludedRows.length) {
@@ -1036,7 +1056,8 @@
           var wording = item.isCount ? " by " + diff + " transaction(s)" : " by " + diff;
           return "<li><strong>" + REPORT.esc(item.label) + ":</strong> " +
             (item.higherSide === "parsed" ? "the parsed result is higher than the PDF summary" : "the PDF summary is higher than the parsed result") +
-            REPORT.esc(wording) + ".</li>";
+            REPORT.esc(wording) + "." + (item.matchCount ? "<p>" + item.matchCount + " matching amount(s). Compare these rows with the original before excluding any entry.</p>" +
+              item.candidates.map(function (row) { return "<p>" + describe(row) + "</p>"; }).join("") : "") + "</li>";
         }).join("") + "</ul></details>");
     }
     return '<details class="difference-locator" open><summary>Locate read differences (' + total + ')</summary><div class="difference-body">' +
@@ -1104,7 +1125,8 @@
 
     if (ic.hasBalance && ic.checked >= 5) {
       var pct = Math.round(ic.ratio * 100);
-      if (ic.ratio >= 0.98) msg += " Balance arithmetic verified on " + ic.matched + "/" + ic.checked + " rows (" + pct + "%) — the rows that were read are internally consistent.";
+      if (ic.ratio === 1) msg += " All " + ic.checked + " checked balances reconcile.";
+      else if (ic.ratio >= 0.98) { msg += " Balance arithmetic matches " + ic.matched + " of " + ic.checked + " rows. Inspect the remaining balance breaks."; cls = "warn"; }
       else if (ic.ratio >= 0.9) { msg += " Balance check passed on only " + pct + "% of rows — a few rows may be misread; review the findings carefully."; cls = "warn"; }
       else { msg += " Balance check FAILED (" + pct + "% consistent). The column mapping is probably wrong — fix it before auditing. Auditing a misread statement produces wrong results."; cls = "bad"; }
     } else if (ic.hasBalance) {
@@ -1138,6 +1160,10 @@
     state.reconcile = rec;
     var differences = PARSER.locateDifferences(built.txns, built.problems, rec);
     state.differences = differences;
+    if (differences.balanceGaps.length && cls === "ok") {
+      cls = "warn";
+      msg += " Check " + differences.balanceGaps.length + " possible section break(s) or missing entries.";
+    }
     var locatorHtml = renderDifferenceLocator(differences);
     var recBox = $("#reconcile-box");
     if (rec) {
@@ -1147,7 +1173,7 @@
           return '<li class="' + (ch.ok ? "ok" : "fail") + '"><strong>' + (ch.ok ? "Passed — " : "Review — ") + REPORT.esc(ch.label) + ":</strong> " + REPORT.esc(ch.detail) + "</li>";
         }).join("") + "</ul>" + locatorHtml;
       if (rec.anyFail) {
-        if (rec.summaryBoundaryOnly && ic.hasBalance && ic.ratio >= 0.98) {
+        if (rec.summaryBoundaryOnly && ic.hasBalance && ic.ratio === 1) {
           msg += " The transaction rows, totals and closing balance reconcile; only the statement's opening/closing summary arithmetic differs, so this looks like a small inconsistency in the bank's own summary rather than a misread table.";
           if (cls === "ok") cls = "warn";
         } else {
@@ -1155,7 +1181,7 @@
           if (cls === "ok") cls = "warn";
         }
       } else {
-        msg += " The parsed rows also add up exactly to the statement's own summary totals — the read is provably complete.";
+        msg += " The parsed rows agree with the available summary checks.";
       }
     } else if (locatorHtml) {
       recBox.style.display = "";
@@ -1278,12 +1304,12 @@
 
     var ic = state.integrity;
     var banner = $("#integrity-banner");
-    if (ic && ic.hasBalance && ic.checked >= 5 && ic.ratio >= 0.98) {
+    if (ic && ic.hasBalance && ic.checked >= 5 && ic.ratio === 1) {
       banner.className = "integrity ok";
       banner.innerHTML = "<strong>Balance integrity verified:</strong> the running balance reconciles on " + ic.matched + " of " + ic.checked + " rows — the rows that were read are internally consistent.";
     } else if (ic && ic.hasBalance && ic.checked >= 5) {
       banner.className = "integrity warn";
-      banner.innerHTML = "⚠ <strong>Partial integrity:</strong> the running balance reconciled on " + Math.round(ic.ratio * 100) + "% of rows. Treat results as indicative and double-check flagged items against the original statement.";
+      banner.innerHTML = "⚠ <strong>Partial integrity:</strong> the running balance reconciled on " + ic.matched + " of " + ic.checked + " rows. Treat results as indicative and double-check flagged items against the original statement.";
     } else if (ic && ic.hasBalance) {
       banner.className = "integrity warn";
       banner.innerHTML = "⚠ Statement parsed; too few rows for a full balance reconciliation.";
@@ -1295,9 +1321,9 @@
       banner.innerHTML += " The parsed rows also reconcile exactly with the statement's own summary totals.";
       if (banner.className === "integrity warn" && (!ic || !ic.hasBalance)) banner.className = "integrity ok";
     }
-    if ((state.reconcile && state.reconcile.anyFail) || (state.problems && state.problems.length)) {
+    if ((state.reconcile && state.reconcile.anyFail) || (state.problems && state.problems.length) || state.differences?.balanceGaps.length) {
       banner.className = "integrity warn";
-      banner.innerHTML += " Some summary checks or excluded rows need review. Check the scanned details against your statement.";
+      banner.innerHTML += " Check the balance breaks, statement totals and any excluded rows. Check the scanned details against your statement.";
     }
     var needsReview = banner.classList.contains("warn");
     $("#report-read-status").textContent = needsReview ? "Read confidence needs review" : "Read checks complete";
@@ -1320,12 +1346,15 @@
     var tabs = $(".tabs"), chips = $(".filter-chips"), paneAll = $("#pane-all");
     var letterBtn = $("#btn-letter"), csvBtn = $("#btn-export-csv"), printBtn = $("#btn-print");
 
+    if (locked || !state.fingerprint) {
+      $("#bank-care").replaceChildren();
+      $("#complaint-tracker").hidden = true;
+      $("#complaint-tracker").replaceChildren();
+    }
     if (locked) {
       $("#aggregates").innerHTML = "";
       $("#findings-list").innerHTML = "";
       $("#all-txns").innerHTML = "";
-      $("#complaint-tracker").hidden = true;
-      $("#complaint-tracker").innerHTML = "";
       if (tabs) tabs.style.display = "none";
       if (chips) chips.style.display = "none";
       if (paneAll) paneAll.style.display = "none";
@@ -1360,6 +1389,10 @@
     if (csvBtn) csvBtn.style.display = "";
     if (printBtn) printBtn.style.display = "";
     renderComplaintTracker();
+    if (state.fingerprint) window.CHECKAM_CARE.mount($("#bank-care"), audit, state.ctx, state.fingerprint, state.source === "demo", function () {
+      renderComplaintTracker();
+      refreshComplaintReminder();
+    });
   }
 
   function renderLedgerPage() {
@@ -1442,12 +1475,12 @@
   }
 
   function showDemandLetter(returnId) {
-    var letter = REPORT.demandLetter(state.audit, state.ctx);
+    var letter = REPORT.demandLetter(state.audit, state.ctx) || window.CHECKAM_CARE.letter(state.audit, complaintBankName());
     if (!letter) return;
     saveComplaint({ letterGeneratedAt: new Date().toISOString() });
     state.letterFileName = "refund_demand_letter.docx";
     state.letterReturnId = returnId || "btn-letter";
-    $("#letter-modal-title").textContent = "Refund demand letter";
+    $("#letter-modal-title").textContent = state.audit.summary.refundDue ? "Refund demand letter" : "Request for explanation";
     $("#letter-help-text").textContent = "Fill in the bracketed details, then send the letter to your bank. Keep proof that the bank received it.";
     $("#letter-text").value = letter;
     openLetterModal();
@@ -1586,14 +1619,17 @@
       if (target.id === "btn-save-bank-response") {
         var date = $("#bank-response-date").value;
         var responseStatus = $("#bank-response-status").value;
+        var refundInput = $("#refund-received");
+        if (!refundInput.reportValidity()) return;
         var responseMessage = $("#bank-response-save-status");
         if (date && date > COMPLAINTS.todayIso()) { responseMessage.textContent = "The response date cannot be in the future."; return; }
-        if (!date && !responseStatus && !$("#bank-response-reference").value.trim() && !$("#bank-response-notes").value.trim()) {
+        if (!Number(refundInput.value) && !date && !responseStatus && !$("#bank-response-reference").value.trim() && !$("#bank-response-notes").value.trim()) {
           responseMessage.textContent = "Add at least one response detail before saving."; return;
         }
         saveComplaint({ response: {
           date: date,
           status: responseStatus,
+          refund: Number(refundInput.value),
           reference: $("#bank-response-reference").value,
           notes: $("#bank-response-notes").value
         } });
@@ -1677,6 +1713,7 @@
     ANALYTICS.track("app_load", { build: APP_BUILD, theme: getTheme() });
     console.log("Bank Charge Auditor — build " + APP_BUILD);
     wireNavigation(); wireTheme(); wirePwa(); wireContext(); wireUpload(); wireMapping(); wireResults();
+    window.CHECKAM_CARE.directory($("#care-directory"));
     if (PAYWALL) {
       PAYWALL.bindTrialForm($("#home-trial-form"), updateTrialGate);
       PAYWALL.refreshTrial(updateTrialGate);

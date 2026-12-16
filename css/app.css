@@ -1505,6 +1505,21 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 }
 
 .audit-account { margin-bottom: 14px; }
+.care-directory, #bank-care { margin: 16px 0; }
+.care-form, .care-form form, .care-product, .care-form label { display: grid; gap: 10px; min-width: 0; }
+.care-form { padding: 12px 0; overflow-wrap: anywhere; }
+.care-form form[hidden] { display: none; }
+.care-form :is(input:not([type="checkbox"]), textarea, select), .care-product input {
+  width: 100%; min-width: 0; min-height: 48px; padding: 12px; border-radius: 12px;
+  font: inherit; font-size: 16px; color: var(--txt); background: var(--card); border: 1px solid var(--line);
+}
+.care-form textarea { line-height: 1.55; resize: vertical; }
+.care-form label.care-check { grid-template-columns: 24px 1fr; align-items: start; padding: 10px 0; min-height: 48px; }
+.care-check input { width: 20px; height: 20px; accent-color: var(--accent); }
+.care-contact { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; }
+.care-contact a, .bank-price a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); }
+.bank-price { display: flex; justify-content: space-between; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); }
+.care-form .btn { min-height: 48px; }
 .audit-account > summary, .paywall-preview > summary { min-height: 48px; }
 .charge-example { padding: 12px; margin: 12px 0; border: 1px solid var(--line); border-radius: 12px; }
 .charge-example p { margin: 5px 0 0; overflow-wrap: anywhere; }

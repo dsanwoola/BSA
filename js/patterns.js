@@ -29,8 +29,9 @@
   /* Ordered: first match wins. */
   var CHARGE_PATTERNS = [
     // --- taxes & levies (match before the fees they ride on) -------------
+    { type: "sms_alert", re: /\bSMS\b.{0,60}\b(?:INCL(?:UDING)?|WITH|PLUS)\.?\s+VAT\b|\bSMS(?:CHG|CHGS|FEE|NOTIFY|NOTIFICATION)\b/ },
     { type: "vat",  re: /\bVAT\b|VALUE ADDED TAX/ },
-    { type: "levy", re: /STAMP\s*DUTY|\bEMTL\b|\bE\.?M\.?T\.?L\b|ELECTRONIC MONEY TRANSFER LEVY|\bEMT\s*LEVY\b/ },
+    { type: "levy", re: /\bFGN\s*(?:SD|STAMP|EMT)\b|STAMP\s*DUTIES|STAMP\s*DUTY|\bEMTL\b|\bE\.?M\.?T\.?L\b|ELECTRONIC MONEY TRANSFER LEVY|\bEMT\s*LEVY\b/ },
 
     // --- prohibited / must-be-free ---------------------------------------
     { type: "cot", re: /\bCOT\b|COMMISSION ON TURNOVER/ },
@@ -45,6 +46,7 @@
     { type: "credit_card_interest", re: /CREDIT CARD.{0,18}(INTEREST|FINANCE CHARGE)|CARD INTEREST/ },
 
     // --- cards ------------------------------------------------------------
+    { type: "fx_card_maintenance", re: /\b(FOREIGN|FX|DOLLAR|USD|EUR|GBP)\b.{0,18}CARD.{0,18}MAINT/ },
     { type: "card_maintenance", re: /(CARD|CRD)\s*MAINT|NAIRA CARD.{0,12}MAINT|QUARTERLY CARD|MAINT.{0,6}(FEE)?.{0,10}(MASTER|VISA|VERVE)|(MASTER|VISA|VERVE).{0,15}MAINT/ },
     { type: "card_issuance", re: /(CARD|CRD).{0,12}(ISSUANCE|ISSUE|ISSUING|REQUEST|REPLACEMENT|RENEWAL|PRODUCTION|COLLECTION)|(DEBIT|ATM|MASTER|VISA|VERVE)\s*CARD\s*(FEE|CHARGE)/ },
 
@@ -70,6 +72,7 @@
     // --- transfers -----------------------------------------------------------
     { type: "rtgs", re: /RTGS.{0,15}(FEE|CHARGE|CHG|COMM)/ },
     { type: "bulk_payment", re: /(BULK|SALARY|DIVIDEND).{0,12}(PAYMENT|TRANSFER|UPLOAD).{0,12}(FEE|CHARGE|CHG|COMM)/ },
+    { type: "eft", re: /\b(?:COMM(?:ISSION)?|FEE|CHGS?)\s*(?:ON|FOR)?\s*[-:/ ]*\b(?:NIP|TRF|TRANSFER|FT|TFR|EFT|INTERBANK)\b|\b(?:NIP|TRF|TFR|FT|EFT|INTERBANK)[- /]*(?:COM|COMM|CHGS|CHRG|CHARGE|FEE)\b/ },
     { type: "eft", re: /(NIP|NEFT|\bTRF\b|TRANSFER|\bFT\b|E-?CHANNELS?|USSD|MOBILE|\bAPP\b|QUICKTELLER|ELECTRONIC FUNDS? TRANSFER|\bEFT\b)\s*.{0,25}(FEE|FEES|CHARGE|CHARGES|\bCHG\b|COMMISSION|\bCOMM\b)|TRANSFER LEVY|\bNIP\s*CHG\b|^\W*(CHARGE|CHG)S?\W{0,3}(FT|NIP|TRF|TRANSFER|EFT|CIB|GTL|MOB|UTO)\b/ },
 
     // --- cheques ---------------------------------------------------------------
@@ -113,7 +116,7 @@
   /* Markers used for context linking, NOT charge detection. */
   var CONTEXT = {
     /** A debit that *is* an outgoing transfer (not the fee on one). */
-    transferDebit: /\b(NIP|TRF|TRANSFER|NEFT|RTGS|FT|MOB TRF|USSD TRF|TO)\b/,
+    transferDebit: /\b(NIP|TRF|TFR|EFT|TRANSFER|NEFT|RTGS|FT|MOB TRF|USSD TRF|TO)\b/,
     /** A debit that is an ATM cash withdrawal. */
     atmWithdrawal: /\bATM\b|CASH\s*W(ITHDRAWA)?L|ATM WD|\bCWDL\b/,
     /** A credit that looks like an electronic receipt (EMTL trigger). */

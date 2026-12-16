@@ -430,7 +430,10 @@
       var am = compact.match(/ACCOUNTNUMBER:?(?:ACCOUNTNUMBER:?)?(\d{10})/);
       if (am) meta.accountNumber = am[1];
     }
-    if (meta.accountTypeRaw === null) {
+    // Prefer the original product wording. Compact only a genuinely split label.
+    if (meta.accountTypeRaw === null && !row.some(function (cell) {
+      return /ACCOUNT\s*TYPE|PRODUCT\s*NAME/i.test(String(cell || ""));
+    })) {
       var tm = compact.match(/ACCOUNTTYPE:?(?:ACCOUNTTYPE:?)?([A-Z0-9]{2,20})/);
       if (tm) meta.accountTypeRaw = tm[1];
     }
@@ -1084,16 +1087,27 @@
    *  A break that opens a NEW self-consistent balance track is a section
    *  transition (e.g. a wallet statement's savings/interest annex), not a
    *  misread — counted separately, not against the score. */
+  function balanceRows(txns) {
+    var movement = 0, rows = [];
+    for (var t of txns) {
+      movement += Math.round((t.credit || 0) * 100) - Math.round((t.debit || 0) * 100);
+      if (!Number.isFinite(t.balance)) continue;
+      rows.push({ txn: t, balance: t.balance, movement: movement / 100 });
+      movement = 0;
+    }
+    return rows;
+  }
+
   function integrityCheck(txns) {
     var checked = 0, matched = 0, sections = 0;
     function rr(n) { return Math.round(n * 100) / 100; }
-    var withBal = txns.filter(function (t) { return t.balance !== null; });
+    var withBal = balanceRows(txns);
     for (var i = 1; i < withBal.length; i++) {
       var p = withBal[i - 1], t = withBal[i];
       checked++;
-      if (Math.abs(rr(p.balance - t.debit + t.credit) - t.balance) <= 0.011) { matched++; continue; }
+      if (Math.abs(rr(p.balance + t.movement) - t.balance) <= 0.011) { matched++; continue; }
       var nx = withBal[i + 1];
-      if (nx && Math.abs(rr(t.balance - nx.debit + nx.credit) - nx.balance) <= 0.011) {
+      if (nx && Math.abs(rr(t.balance + nx.movement) - nx.balance) <= 0.011) {
         checked--; sections++; // new internally-consistent track begins at t
       }
     }
@@ -1119,27 +1133,28 @@
         row: t.sourceRow || t.index + 1,
         page: t.sourcePage || null,
         date: t.date || null,
+        narration: t.narration, reference: t.reference, debit: t.debit, credit: t.credit,
         balance: t.balance
       };
     }
 
-    var withBal = txns.filter(function (t) { return t.balance !== null; });
+    var withBal = balanceRows(txns);
     var balanceGaps = [];
     for (var i = 1; i < withBal.length; i++) {
       var previous = withBal[i - 1], current = withBal[i];
-      var expectedBalance = rr(previous.balance - current.debit + current.credit);
+      var expectedBalance = rr(previous.balance + current.movement);
       var difference = rr(current.balance - expectedBalance);
       if (Math.abs(difference) <= 0.011) continue;
       var next = withBal[i + 1];
-      var nextContinues = !!next && Math.abs(rr(current.balance - next.debit + next.credit) - next.balance) <= 0.011;
+      var nextContinues = !!next && Math.abs(rr(current.balance + next.movement) - next.balance) <= 0.011;
       balanceGaps.push({
-        before: ref(previous),
-        after: ref(current),
+        before: ref(previous.txn),
+        after: ref(current.txn),
         expectedBalance: expectedBalance,
         actualBalance: current.balance,
         netAmount: Math.abs(difference),
         neededSide: difference > 0 ? "credit" : "debit",
-        pageBoundary: !!(previous.sourcePage && current.sourcePage && previous.sourcePage !== current.sourcePage),
+        pageBoundary: !!(previous.txn.sourcePage && current.txn.sourcePage && previous.txn.sourcePage !== current.txn.sourcePage),
         nextRowsContinue: nextContinues
       });
     }
@@ -1157,6 +1172,15 @@
       };
     }) : [];
 
+    summaryDifferences.forEach(function (item) {
+      if (item.isCount || item.higherSide !== "parsed") return;
+      var side = item.label === "Total debits" ? "debit" : item.label === "Total credits" ? "credit" : null;
+      if (!side) return;
+      var amount = Math.round(Math.abs(item.difference) * 100);
+      var matches = txns.filter(function (t) { return Math.round(t[side] * 100) === amount; });
+      item.candidates = matches.slice(0, 12).map(ref);
+      item.matchCount = matches.length;
+    });
     balanceGaps.forEach(function (gap) {
       summaryDifferences.some(function (item) {
         if (item.isCount || Math.abs(Math.abs(item.difference) - gap.netAmount) > 0.02) return false;

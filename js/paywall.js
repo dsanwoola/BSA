@@ -573,6 +573,14 @@
   /* ---------------- public API ---------------- */
 
   var PAYWALL = {
+    complaintAccess: function (fp) {
+      if (isUnlocked(fp)) {
+        var receipt = readReceipts()[fp];
+        if (receipt) return { txRef: receipt.txRef, token: receipt.token };
+      }
+      if (trialActive()) return { trial: { code: localStorage.getItem("checkam.trial.code"), token: localStorage.getItem("checkam.trial.browser") } };
+      throw new Error("Restore your report to continue.");
+    },
     fingerprint: fingerprint,
     legacyReceiptKey: legacyReceiptKey,
     isUnlocked: isUnlocked,

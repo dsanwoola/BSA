@@ -605,10 +605,18 @@
 
   /* ---------------- aggregate cross-checks ---------------- */
   function renderAggregates(audit) {
-    if (!audit.aggregates.length) {
+    var reversed = (audit.reversedTransactions || []).map(function (item) {
+      return '<details class="info-disclosure"><summary>Reversed · ' + fmtDate(item.original.date) + ' · ' + fmtN(item.original.amount) + '</summary>' +
+        '<p>' + evidenceText(item.original) + '</p><p>Credit · ' + evidenceText(item.credit) + '</p>' +
+        item.components.map(function (part) {
+          return '<p>' + (part.type === "vat" ? "VAT" : "Commission") + " · " + fmtN(part.amount) +
+            (part.credit ? " · credited " + fmtDate(part.credit.date) : " · no matching credit") + "</p>";
+        }).join("") + "</details>";
+    }).join("");
+    if (!audit.aggregates.length && !reversed) {
       return '<p class="muted">No cross-checks applied — none of the recomputable charge families (CAMF, levy, ATM monthly count, quarterly card fee) appear in this statement.</p>';
     }
-    return audit.aggregates.map(function (a) {
+    return reversed + audit.aggregates.map(function (a) {
       var m = VERDICT_META[a.verdict];
       return '<div class="agg-card ' + m.cls + '">' +
         '<div class="agg-head"><span class="badge ' + m.cls + '">' + m.icon + " " + m.label + '</span>' +
@@ -639,13 +647,34 @@
         '<span class="f-toggle" aria-hidden="true"></span>' +
         '</summary>' +
         '<div class="f-body">' +
-        '<div class="f-detail-row"><span class="f-detail-label">Finding</span><p class="f-reason">' + esc(f.reason) + '</p></div>' +
+        (f.checked ? detail("Checked", f.checked) : "") +
+        detail(f.verdict === "review" ? "Still uncertain" : "Finding", f.reason) +
+        (f.needed ? detail("Ask your bank for", f.needed) : "") +
+        (f.channel ? detail("Route and product", f.channel + " · " + (f.account || "product unspecified")) : "") +
+        (f.tariffCheck ? detail("Bank tariff", f.tariffCheck) : "") +
+        (f.dutyTransfers || []).map(function (txn) { return '<div class="f-detail-row"><span class="f-detail-label">Duty candidate</span><p>' + evidenceText(txn) + '</p></div>'; }).join("") +
+        compareBanks(f) +
         (f.related ? '<div class="f-detail-row"><span class="f-detail-label">Matched transfer</span><p>' + evidenceText(f.related) + '</p></div>' : '') +
         (f.reversal ? '<div class="f-detail-row"><span class="f-detail-label">Reversal credit</span><p>' + evidenceText(f.reversal) + '</p></div>' : '') +
         (f.math ? '<div class="f-detail-row"><span class="f-detail-label">Calculation</span><p class="f-math">' + esc(f.math) + '</p></div>' : "") +
         '<div class="f-detail-row"><span class="f-detail-label">CBN basis</span><p class="cite">' + esc(f.citation) + '</p></div>' +
         renderDraft(f.draft) + '</div></details>';
     }).join("") + '</div>';
+  }
+
+  function detail(label, value) {
+    return '<div class="f-detail-row"><span class="f-detail-label">' + esc(label) + '</span><p class="f-reason">' + esc(value) + '</p></div>';
+  }
+
+  function compareBanks(finding) {
+    if (!finding.comparison?.length) return "";
+    return '<details class="info-disclosure"><summary>Compare bank fees</summary>' +
+      '<p>Published examples for this transfer amount ' + (finding.txn.hasSeparateVat ? "before" : "including") +
+      ' VAT. Confirm product eligibility, channel and effective date with the bank.</p>' +
+      finding.comparison.map(function (bank) {
+        var source = /^https:\/\//.test(bank.url) ? '<a href="' + esc(bank.url) + '" target="_blank" rel="noopener noreferrer">' + esc(bank.name) + '</a>' : esc(bank.name);
+        return '<p class="bank-price">' + source + '<strong>' + fmtN(bank.amount) + '</strong></p>';
+      }).join("") + '</details>';
   }
 
   function evidenceText(txn) {
@@ -750,7 +779,7 @@
     L.push(today);
     L.push("");
     L.push("The Branch Manager");
-    L.push("[Bank name]");
+    L.push(audit.bankProfile && audit.bankProfile.id !== "other" ? audit.bankProfile.name : "[Bank name]");
     L.push("[Branch address]");
     L.push("");
     L.push("Dear Sir/Madam,");
@@ -778,7 +807,7 @@
     L.push("");
     L.push("TOTAL REFUND DEMANDED: " + fmtN(s.refundDue));
     L.push("");
-    L.push("I remind the bank that by the CBN Guide to Charges, any breach of the Guide attracts a penalty of N2,000,000 per infraction, and that the CBN Consumer Protection Regulations oblige you to acknowledge this complaint within 24 hours and resolve it within 14 days.");
+    L.push("Please acknowledge receipt, provide a tracking reference and explain the tariff and calculation for each disputed entry.");
     L.push("");
     L.push("Kindly refund the total sum above to my account and confirm in writing. If this complaint is not resolved within 14 days, I will escalate it to the Consumer Protection Department of the Central Bank of Nigeria (email: cpd@cbn.gov.ng), attaching this letter and the statement evidence.");
     L.push("");
@@ -805,7 +834,7 @@
     }
     return '<div class="report-meta">' + srcLine +
       '<div><strong>Statement period:</strong> ' + fmtDate((s.coveragePeriod || s.period).from) + " – " + fmtDate((s.coveragePeriod || s.period).to) + "</div>" +
-      '<div><strong>Account type:</strong> ' + esc(ctx.accountType) + " (" + esc(ctx.holderType) + (ctx.salaryAccount ? ", salary account" : "") + ")</div>" +
+      '<div><strong>Account type:</strong> ' + esc(ctx.product || ctx.accountType) + " (" + esc(ctx.holderType) + (ctx.salaryAccount ? ", salary account" : "") + ")</div>" +
       (audit.bankProfile ? '<div><strong>Bank profile:</strong> ' + esc(audit.bankProfile.name) + ' — ' + esc(audit.bankProfile.confidence) + ' (' + esc(audit.bankProfile.sourceLabel || 'CBN baseline') + ')</div>' : '') +
       '<div><strong>Transactions:</strong> ' + s.txnCount + " &nbsp; <strong>Charge lines:</strong> " + s.chargeCount + "</div>" +
       '<div><strong>Audited against:</strong> Rules in force on the transaction date. Bank tariffs and April 2026 draft proposals appear as comparisons where applicable.</div>' +

@@ -51,6 +51,8 @@ module.exports = function (check) {
   check("mobile: bad balance checks open details and block audit", !nodes['#scan-details'].hidden && nodes['#btn-run-audit'].disabled);
   data.ratio = 0.95; ctx.setScanDetails(false); ctx.refreshMappingStats();
   check("mobile: partial scans show warning without changing existing gate", !nodes['#scan-details'].hidden && !nodes['#btn-run-audit'].disabled && nodes['#scan-status'].className.includes('warn'));
+  data.ratio = 2954 / 2956; ctx.setScanDetails(false); ctx.refreshMappingStats();
+  check("mobile: a near-perfect result still opens review for balance breaks", !nodes['#scan-details'].hidden && nodes['#scan-status'].className.includes('warn'));
   data.ratio = 1; data.rec = {allOk:false,anyFail:true,checks:[]}; ctx.setScanDetails(false); ctx.refreshMappingStats();
   check("mobile: checksum mismatch is never hidden", !nodes['#scan-details'].hidden && nodes['#scan-status'].className.includes('warn'));
   data.rec = null; nodes['#acct-hint'].style.display = ''; ctx.setScanDetails(false); ctx.refreshMappingStats();

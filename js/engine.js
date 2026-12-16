@@ -32,6 +32,7 @@
   var BANKS = (typeof module !== "undefined" && module.exports)
     ? require("./bank-profiles.js") : global.CBN_BANK_PROFILES;
 
+  var EVIDENCE = typeof module !== "undefined" && module.exports ? require("./charge-evidence.js") : global.CHECKAM_EVIDENCE;
   var r2 = RULES.r2;
   var TOL = 0.015; // one-and-a-half kobo arithmetic tolerance
 
@@ -80,23 +81,6 @@
     if (type === "atm_fee" && (sched.atmOnsitePer20k || sched.atmOnsiteVatInclusivePer20k || sched.atmOffsitePer20k || sched.atmOffsiteVatInclusivePer20k)) bits.push("bank publishes ATM fee figures");
     if ((type === "cheque_book" || type === "stopped_cheque" || type === "returned_unfunded") && (sched.chequeBook50Max || sched.chequeBook100Max || sched.stoppedChequeMax || sched.returnedUnfunded)) bits.push("bank publishes cheque/returned-item figures");
     return bits.length ? " Bank comparison: " + bits.join("; ") + "." : "";
-  }
-
-  function profileEftCapEx(profile, amount, date, hasSeparateVat, rate) {
-    if (!profile || !profile.publicBankSchedule) return null;
-    var s = profile.publicBankSchedule;
-    if (s.eftFeeFor) return s.eftFeeFor(amount, date);
-    if (s.eftVatInclusiveFor) {
-      var incl = s.eftVatInclusiveFor(amount, date);
-      return hasSeparateVat ? r2(incl / (1 + rate)) : null; // VAT-inclusive source is compared after VAT bundling below
-    }
-    return null;
-  }
-
-  function profileEftCapIncl(profile, amount, date) {
-    if (!profile || !profile.publicBankSchedule) return null;
-    var s = profile.publicBankSchedule;
-    return s.eftVatInclusiveFor ? s.eftVatInclusiveFor(amount, date) : null;
   }
 
   function mkFinding(txn, verdict, allowed, reason, citation, math) {
@@ -180,7 +164,7 @@
     /* ---- 2. pair VAT lines with their parent fee ---- */
     var charges = txns.filter(function (t) { return t.chargeType && t.debit > 0; });
     var feesByDay = new Map(), transfersByDay = new Map(), transfersByReference = new Map(), atmsByReference = new Map();
-    var creditsByReference = new Map(), otherDebitsByReference = new Map();
+    var creditsByReference = new Map(), vatByFee = new Map();
     function addTo(index, key, row) {
       if (!index.has(key)) index.set(key, []);
       index.get(key).push(row);
@@ -195,16 +179,20 @@
         if (ref.length >= 6) addTo(transfersByReference, ref, t);
       }
       if (t._isAtmWd && ref.length >= 6) addTo(atmsByReference, ref, t);
-      if (!t.chargeType && t.debit > 0 && ref.length >= 6) addTo(otherDebitsByReference, ref, t);
-      if (t.credit > 0 && ref.length >= 6 && /\b(REVERSAL|REVERSED|REFUND)\b/.test(PATTERNS.norm(t.narration))) {
+      if (t.credit > 0 && ref.length >= 6 && EVIDENCE.reversal(t)) {
         addTo(creditsByReference, ref, t);
       }
     });
     var transferMatches = new Map(), transferUse = new Map(), reversals = new Map(), reversalUse = new Map();
     var ambiguousReversals = new Set();
-    charges.forEach(function (t) {
-      if (!Number.isFinite(t.date?.getTime?.())) return;
+    txns.forEach(function (t) {
+      if (!(t.debit > 0) || !Number.isFinite(t.date?.getTime?.())) return;
       var ref = statementReference(t);
+      if (t.chargeType === "unknown_charge" && !t.overridden && ref.length >= 6 &&
+          /\b(COMM|COMMISSION|TRF CHG)\b/.test(PATTERNS.norm(t.narration)) && isFeeLikeAmount(t.debit, t.date)) {
+        var inferred = matchTransfer(t, transfersByDay, transfersByReference);
+        if (inferred && inferred.method === "shared reference") t.chargeType = "eft";
+      }
       if (t.chargeType === "eft") {
         var match = matchTransfer(t, transfersByDay, transfersByReference);
         if (match) { transferMatches.set(t, match); addTo(transferUse, match.parent, t); }
@@ -214,14 +202,11 @@
         return delta >= 0 && delta <= 30 && Math.round(credit.credit * 100) === Math.round(t.debit * 100);
       });
       if (credits.length > 1) ambiguousReversals.add(t);
-      if (credits.length === 1) { reversals.set(t, credits[0]); addTo(reversalUse, credits[0], t); }
+      credits.forEach(function (credit) { addTo(reversalUse, credit, t); });
+      if (credits.length === 1) reversals.set(t, credits[0]);
     });
     reversals.forEach(function (credit, charge) {
-      var otherDebit = (otherDebitsByReference.get(statementReference(credit)) || []).some(function (t) {
-        var delta = civilDay(credit.date) - civilDay(t.date);
-        return delta >= 0 && delta <= 30 && r2(t.debit) === r2(credit.credit);
-      });
-      if (reversalUse.get(credit).length !== 1 || otherDebit) {
+      if (reversalUse.get(credit).length !== 1) {
         reversals.delete(charge);
         ambiguousReversals.add(charge);
       }
@@ -241,11 +226,11 @@
       var exact = candidates.filter(function (f) { return ref.length >= 6 && ref === statementReference(f); });
       if (exact.length) candidates = exact;
       var best = candidates.length === 1 ? candidates[0] : null;
-      if (best) { best.hasSeparateVat = true; v.vatLinkIndex = best.index; v.vatParent = best; }
+      if (best) { vatByFee.set(best, v); best.hasSeparateVat = true; v.vatLinkIndex = best.index; v.vatParent = best; }
     });
 
     /* ---- 3. evaluate each charge ---- */
-    var findings = [];
+    var findings = [], smsPeriods = new Map();
     charges.forEach(function (t) {
       if (!Number.isFinite(t.date?.getTime?.()) || t.date < RULES.coverageStart) {
         findings.push(mkFinding(t, "review", null,
@@ -260,16 +245,54 @@
       var credit = reversals.get(t);
       var finding = credit
         ? mkFinding(t, "advisory", null, "A reversal credit matches this fee by reference and amount. The fee has been excluded from the overcharge estimate.", "Statement evidence")
-        : evaluate(t, ctx, holderClass, bankProfile, match, atmsByReference);
+        : evaluate(t, ctx, holderClass, bankProfile, match, atmsByReference, vatByFee.get(t));
       if (ambiguousReversals.has(t) || (!credit && t.vatParent && reversals.has(t.vatParent))) {
         finding = mkFinding(t, "review", null,
           "A related reversal appears on the statement. Confirm which amount the bank credited before disputing this fee.", "Statement evidence");
       }
+      if (match && reversals.has(match.parent) && !credit) {
+        finding = mkFinding(t, "review", null, "The transfer was reversed. Its commission has no corresponding credit. Request the fee reversal advice.", RULES.eftCitationFor(t.date));
+      }
+      if (match) {
+        finding.channel = EVIDENCE.channel(t, match.parent);
+        finding.account = ctx.product || ctx.accountType;
+        if (finding.channel !== "special route" && ctx.accountType !== "domiciliary" && finding.citation !== "Account product verification") {
+          finding.comparison = EVIDENCE.prices(match.parent.debit, t.date, t.hasSeparateVat);
+          var hasPrice = finding.comparison.some(function (row) { return row.id === bankProfile?.id; });
+          finding.tariffCheck = (hasPrice ? "Public transfer tariff available. " : "No matching published bank price on file. ") +
+            "Confirm any negotiated rates or waivers for " + (ctx.product || ctx.accountType || "this account") + " with the bank.";
+        }
+      }
+      if (finding.billingPeriod && !credit) addTo(smsPeriods, finding.billingPeriod, finding);
       if (credit) finding.reversal = transactionEvidence(credit);
       if (match) finding.related = transactionEvidence(match.parent);
       var proposed = draftForFinding(t, ctx, match);
-      if (proposed && !credit) finding.draft = proposed;
+      if (proposed && !credit && finding.channel !== "special route" && finding.citation !== "Account product verification") finding.draft = proposed;
       findings.push(withBankContext(finding, bankProfile));
+    });
+
+    EVIDENCE.linkDuty(findings, txns, reversals, transactionEvidence, ctx);
+    smsPeriods.forEach(function (items, period) {
+      if (items.length < 2) return;
+      items.forEach(function (item) {
+        item.verdict = "review";
+        item.reason = items.length + " SMS debits cite " + period + ". They may cover different batches. Compare the message logs for overlapping alerts.";
+      });
+    });
+    findings.forEach(EVIDENCE.explain);
+    var reversedTransactions = [];
+    var feesByTransfer = new Map();
+    transferMatches.forEach(function (match, fee) { addTo(feesByTransfer, match.parent, fee); });
+    reversals.forEach(function (credit, original) {
+      if (original.chargeType) return;
+      var components = [];
+      (feesByTransfer.get(original) || []).forEach(function (fee) {
+        [fee, vatByFee.get(fee)].filter(Boolean).forEach(function (row) {
+          var refund = reversals.get(row);
+          components.push({ type: row.chargeType, amount: row.debit, credit: refund ? transactionEvidence(refund) : null });
+        });
+      });
+      reversedTransactions.push({ original: transactionEvidence(original), credit: transactionEvidence(credit), components: components });
     });
 
     /* ---- 4. aggregate cross-checks ---- */
@@ -310,6 +333,7 @@
 
     return {
       rulesVersion: RULES.metadata.version,
+      reversedTransactions: reversedTransactions,
       findings: findings,
       aggregates: aggregates,
       summary: {
@@ -329,7 +353,7 @@
   /* =====================================================================
    * PER-CHARGE EVALUATORS
    * ===================================================================== */
-  function evaluate(t, ctx, holderClass, bankProfile, transferMatch, atmsByReference) {
+  function evaluate(t, ctx, holderClass, bankProfile, transferMatch, atmsByReference, vat) {
     var rate = RULES.vatRate(t.date);
 
     switch (t.chargeType) {
@@ -478,6 +502,12 @@
             RULES.eftCitationFor(t.date));
         }
         var parent = transferMatch.parent;
+        if (/\b(USD|EUR|GBP|DOMICILIARY|FOREIGN CURRENCY|FCY)\b/i.test(ctx.product || "")) {
+          return mkFinding(t, "review", null, "The account product indicates foreign currency. Verify the debit currency and transfer tariff.", "Account product verification");
+        }
+        if (EVIDENCE.channel(t, parent) === "special route") {
+          return mkFinding(t, "review", null, "The transfer description suggests a branch, international, bulk or special payment route. Obtain the channel-specific tariff before comparing the commission.", "Transfer channel verification");
+        }
         if (isOwnAccountSameBankTransfer(parent)) {
           return mkFinding(t, "violation", 0,
             "Own-account transfers within the same bank are not eligible for an electronic transfer fee. The full fee is refundable.",
@@ -485,11 +515,10 @@
             "Permitted charge: ₦0.00 • Charged: " + fmtN(t.debit) + " • Refund due: " + fmtN(t.debit));
         }
         var feeCapEx = RULES.eftFeeFor(parent.debit, t.date);
-        var bankCapEx = profileEftCapEx(bankProfile, parent.debit, t.date, t.hasSeparateVat, rate);
-        var bankCapIncl = profileEftCapIncl(bankProfile, parent.debit, t.date);
+        var comparable = EVIDENCE.prices(parent.debit, t.date, t.hasSeparateVat).find(function (price) { return price.id === bankProfile?.id; });
         var how = "matched to a " + fmtN(parent.debit) + " transfer by " + transferMatch.method;
         var cbnCapIncl = capWithVat(feeCapEx, t, rate);
-        var bankCapComparable = bankCapIncl !== null && !t.hasSeparateVat ? bankCapIncl : (bankCapEx !== null ? capWithVat(bankCapEx, t, rate) : null);
+        var bankCapComparable = comparable ? comparable.amount : null;
         var eftCap = cbnCapIncl;
         var basis = "the CBN ceiling was used";
         if (bankCapComparable !== null && bankCapComparable < eftCap &&
@@ -536,29 +565,13 @@
 
       /* ---------- SMS ---------- */
       case "sms_alert": {
-        var unit = RULES.sms.unitMax(t.date);
-        if (bankProfile && bankProfile.publicBankSchedule && bankProfile.publicBankSchedule.smsUnitMax) {
-          unit = Math.min(unit, bankProfile.publicBankSchedule.smsUnitMax(t.date));
-        }
-        var unitIncl = r2(unit * (1 + rate));
-        if (t.debit <= unitIncl + TOL) {
-          return mkFinding(t, "advisory", null,
-            "SMS fee within the estimate (₦" + unit + "/SMS" + (t.hasSeparateVat ? "" : " incl. VAT allowance") + " for this date). Ask the bank for the actual cost and number of eligible alerts.",
-            RULES.sms.citation, "Benchmark " + fmtN(unitIncl) + " • charged " + fmtN(t.debit));
-        }
-        var nPlain = t.debit / unit, nIncl = t.debit / unitIncl;
-        var count = null, basis = null;
-        if (Math.abs(nPlain - Math.round(nPlain)) < 0.002 && Math.round(nPlain) <= 2000) { count = Math.round(nPlain); basis = unit; }
-        else if (Math.abs(nIncl - Math.round(nIncl)) < 0.002 && Math.round(nIncl) <= 2000) { count = Math.round(nIncl); basis = unitIncl; }
-        if (count) {
-          return mkFinding(t, "advisory", null,
-            "Bulk SMS alert charge equal to " + count + " messages at " + fmtN(basis) + " each. SMS fees are cost-recovery only and apply solely to alerts on YOUR OWN transactions — count your alerts for the period and dispute any shortfall. Bank-induced alerts (e.g. promos) must be free.",
-            RULES.sms.citation,
-            fmtN(t.debit) + " ÷ " + fmtN(basis) + " = " + count + " SMS");
-        }
-        return mkFinding(t, "review", null,
-          "SMS alert charge of " + fmtN(t.debit) + " is not a clean multiple of the cost-recovery benchmark (₦" + unit + "/SMS on this date). Ask the bank for the per-message breakdown.",
-          RULES.sms.citation);
+        var sms = EVIDENCE.sms(t, vat, bankProfile);
+        var smsFinding = mkFinding(t, sms.match ? "advisory" : "review", null,
+          sms.match ? "The debit fits " + sms.match.quantity + " alerts at the indicated rate. Confirm the actual delivery log and cost with the bank."
+            : "The amount and available rate do not establish a unique message count. Request the itemised SMS bill and VAT invoice.",
+          RULES.sms.citation, sms.breakdown);
+        smsFinding.billingPeriod = sms.period;
+        return smsFinding;
       }
 
       /* ---------- cash handling (cashless policy) ---------- */
@@ -632,8 +645,8 @@
       case "unknown_charge":
       default:
         return mkFinding(t, "review", null,
-          "This debit looks like a bank charge, but it does not match any charge type in the CBN Guide with certainty. The auditor does not guess: ask the bank to state, in writing, which provision of the CBN Guide to Charges authorises this debit.",
-          "CBN Guide to Charges 2020 — banks may only impose charges listed in the Guide; penalty for breach is ₦2,000,000 per infraction");
+          "The description contains a fee term without a unique service identifier. Confirm who initiated the debit and which service was supplied.",
+          "Service and tariff clause unconfirmed");
     }
   }
 
@@ -939,7 +952,7 @@
     var levyTxns = txns.filter(function (t) {
       if (t.chargeType !== "levy") return false;
       var f = byIndex.get(t.index);
-      return f && f.verdict === "advisory";
+      return f && !f.reversal && f.verdict !== "violation" && t.date >= RULES.coverageStart && t.debit % RULES.levy.amount === 0;
     });
     if (!levyTxns.length) return;
 
